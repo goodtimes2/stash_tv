@@ -1,0 +1,12 @@
+name: IP_SMASH
+description: >-
+  IPTV channels and an XMLTV guide for your local Stash library. This UI
+  plugin adds an IP_SMASH page and nav link inside Stash; the IPTV server
+  itself runs in the IP_SMASH Docker container (M3U/EPG/HLS need a real HTTP
+  endpoint, which a Stash UI plugin cannot provide).
+version: 0.2.0
+ui:
+  javascript:
+    - ip_smash.js
+  css:
+    - ip_smash.css

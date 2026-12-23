@@ -1,0 +1,396 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>IP_SMASH · IPTV for Stash</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0c0f14;
+      --panel: #141922;
+      --panel-2: #1a212c;
+      --line: #273041;
+      --text: #e8edf5;
+      --muted: #91a0b6;
+      --accent: #f5b642;
+      --accent-2: #5cc8ff;
+      --good: #5ad18a;
+      --bad: #ff6b6b;
+      --warn: #ffb020;
+      --radius: 14px;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: radial-gradient(1200px 600px at 80% -10%, #1b2738 0%, transparent 60%),
+                  radial-gradient(900px 500px at -10% 110%, #201a12 0%, transparent 55%),
+                  var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      line-height: 1.5;
+      min-height: 100vh;
+    }
+    a { color: var(--accent-2); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    .wrap { max-width: 1180px; margin: 0 auto; padding: 28px 22px 60px; }
+    header { display: flex; align-items: flex-start; justify-content: space-between; gap: 18px; margin-bottom: 24px; }
+    .brand { display: flex; align-items: center; gap: 14px; }
+    .mark {
+      width: 52px; height: 52px; border-radius: 15px;
+      background: linear-gradient(145deg, #f5b642, #d9821f);
+      color: #1a1206; font-weight: 900; font-size: 20px;
+      display: grid; place-items: center;
+      box-shadow: 0 10px 30px rgba(245, 182, 66, .18);
+      letter-spacing: -.5px;
+    }
+    h1 { font-size: 27px; margin: 0; letter-spacing: -.4px; }
+    .sub { color: var(--muted); margin: 2px 0 0; font-size: 14px; }
+    .badges { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+    .badge {
+      display: inline-flex; align-items: center; gap: 6px;
+      border: 1px solid var(--line); background: var(--panel);
+      color: var(--muted); border-radius: 999px; padding: 4px 10px;
+      font-size: 12px; font-weight: 600;
+    }
+    .badge.demo { color: #1a1206; background: var(--accent); border-color: transparent; }
+    .badge.ok { color: var(--good); border-color: rgba(90, 209, 138, .35); }
+    .badge.bad { color: var(--bad); border-color: rgba(255, 107, 107, .35); }
+    .badge.warn { color: var(--warn); border-color: rgba(255, 176, 32, .35); }
+    .top-actions { display: flex; gap: 10px; align-items: center; }
+    button, .button {
+      appearance: none; border: 1px solid var(--line); background: var(--panel-2);
+      color: var(--text); padding: 9px 14px; border-radius: 10px;
+      font: inherit; font-size: 13px; font-weight: 650; cursor: pointer;
+      transition: border-color .15s, background .15s, transform .05s;
+    }
+    button:hover, .button:hover { border-color: #3c4a62; background: #202938; text-decoration: none; }
+    button:active { transform: translateY(1px); }
+    .grid { display: grid; gap: 18px; }
+    .cols-2 { grid-template-columns: minmax(0, 1.55fr) minmax(280px, 1fr); }
+    @media (max-width: 860px) { .cols-2 { grid-template-columns: 1fr; } header { flex-direction: column; } }
+    .card {
+      background: linear-gradient(180deg, rgba(255,255,255,.025), transparent 55%), var(--panel);
+      border: 1px solid var(--line); border-radius: var(--radius);
+      padding: 20px; box-shadow: 0 18px 50px rgba(0,0,0,.18);
+    }
+    .card h2 { font-size: 15px; text-transform: uppercase; letter-spacing: .12em; color: var(--muted); margin: 0 0 14px; }
+    .alert { border-radius: 12px; padding: 16px 18px; border: 1px solid; margin-bottom: 18px; }
+    .alert.error { border-color: rgba(255,107,107,.35); background: rgba(255,107,107,.08); }
+    .alert.warn { border-color: rgba(255,176,32,.3); background: rgba(255,176,32,.07); }
+    .alert h3 { margin: 0 0 6px; font-size: 16px; }
+    .alert p { margin: 6px 0 0; color: var(--muted); }
+    .url-row { display: flex; gap: 10px; align-items: stretch; margin-bottom: 12px; }
+    .url-label { width: 92px; flex: 0 0 auto; color: var(--muted); font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .1em; padding-top: 10px; }
+    .url-box {
+      flex: 1; min-width: 0; background: #0a0d12; border: 1px solid var(--line);
+      border-radius: 10px; padding: 10px 12px; font-family: var(--mono); font-size: 12.5px;
+      word-break: break-all; color: #cfe1f8;
+    }
+    .url-row button { flex: 0 0 auto; }
+    .hint { color: var(--muted); font-size: 13px; margin: 10px 0 0; }
+    .hint strong { color: var(--text); }
+    .stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    .stat { background: var(--panel-2); border: 1px solid var(--line); border-radius: 12px; padding: 13px 14px; }
+    .stat .n { font-size: 22px; font-weight: 800; letter-spacing: -.5px; }
+    .stat .l { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .08em; }
+    table { width: 100%; border-collapse: collapse; }
+    th { text-align: left; color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .1em; padding: 0 10px 9px; border-bottom: 1px solid var(--line); }
+    td { padding: 11px 10px; border-bottom: 1px solid rgba(39, 48, 65, .65); vertical-align: middle; }
+    tr:last-child td { border-bottom: 0; }
+    .ch { display: flex; align-items: center; gap: 12px; min-width: 0; }
+    .ch img { width: 42px; height: 42px; border-radius: 9px; object-fit: cover; background: #0a0d12; border: 1px solid var(--line); flex: 0 0 auto; }
+    .ch .name { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 300px; }
+    .ch .meta { color: var(--muted); font-size: 12px; }
+    .now-title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 330px; }
+    .now-time { color: var(--muted); font-size: 12px; white-space: nowrap; }
+    .num { font-variant-numeric: tabular-nums; color: var(--muted); }
+    .empty { color: var(--muted); padding: 16px 4px; }
+    .section-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+    .section-head h2 { margin: 0; }
+    .muted { color: var(--muted); }
+    code { font-family: var(--mono); font-size: 12.5px; }
+    .settings { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 18px; }
+    .setting { display: flex; justify-content: space-between; gap: 12px; border-bottom: 1px dashed rgba(39,48,65,.7); padding: 8px 0; font-size: 13px; }
+    .setting:last-child { border-bottom: 0; }
+    .setting .k { color: var(--muted); }
+    .setting .v { text-align: right; font-family: var(--mono); font-size: 12px; word-break: break-word; }
+    .stream-list { display: grid; gap: 8px; }
+    .stream { background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; font-size: 12.5px; }
+    .stream .k { font-family: var(--mono); color: var(--accent-2); }
+    footer { margin-top: 28px; color: var(--muted); font-size: 12px; display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+    .toast {
+      position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%) translateY(20px);
+      background: #1f2a39; border: 1px solid #3c4a62; color: var(--text);
+      padding: 10px 16px; border-radius: 10px; font-size: 13px; opacity: 0;
+      transition: opacity .18s, transform .18s; pointer-events: none; z-index: 20;
+    }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <div class="brand">
+        <div class="mark">IP</div>
+        <div>
+          <h1>IP_SMASH</h1>
+          <p class="sub">Live IPTV channels and an XMLTV guide for your local Stash library.</p>
+          <div class="badges">
+            <span class="badge">v{{ config.version }}</span>
+            {% if config.demo_mode %}<span class="badge demo">Demo library</span>{% endif %}
+            {% if snapshot.error %}
+              <span class="badge bad">Stash offline</span>
+            {% else %}
+              <span class="badge ok">Stash connected</span>
+            {% endif %}
+            {% if snapshot.has_local_content %}
+              <span class="badge ok">{{ snapshot.local_scenes }} local scenes</span>
+            {% else %}
+              <span class="badge warn">No local files</span>
+            {% endif %}
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="top-actions">
+      <button type="button" onclick="copyText('{{ playlist }}', this)">Copy playlist</button>
+      <form method="post" action="/api/refresh" onsubmit="return refreshNow(this)">
+        <button type="submit">Refresh library</button>
+      </form>
+    </div>
+  </header>
+
+  {% if snapshot.error %}
+  <div class="alert error">
+    <h3>Can't reach Stash</h3>
+    <p>{{ snapshot.error }}</p>
+    <p>Check <code>STASH_URL</code> and <code>STASH_API_KEY</code> in <code>.env</code>, then use
+      <strong>Refresh library</strong>. If Stash runs in Docker, <code>http://host.docker.internal:9999</code>
+      usually reaches a Stash container published on the host.</p>
+  </div>
+  {% endif %}
+
+  {% if not snapshot.has_local_content and not snapshot.error %}
+  <div class="alert warn">
+    <h3>Connected, but there are no local video files to stream</h3>
+    <p>Stash reports <strong>{{ snapshot.total_scenes }}</strong> scenes, and <strong>{{ snapshot.local_scenes }}</strong>
+      of them have a file on disk. IPTV can only play local files: StashDB-only subscription scenes are metadata,
+      not media, so there is nothing for an IPTV player to open.</p>
+    <p>Add local files to Stash (or point <code>STASH_URL</code> at the Stash instance that has them), then
+      <strong>Refresh library</strong>. The demo stack in <code>demo/</code> seeds a few fake clips if you want
+      to try the player flow first.</p>
+  </div>
+  {% endif %}
+
+  <div class="grid cols-2">
+    <div class="grid">
+      <section class="card">
+        <div class="section-head">
+          <h2>Connect an IPTV app</h2>
+          <span class="muted">M3U + XMLTV</span>
+        </div>
+        <div class="url-row">
+          <div class="url-label">Playlist</div>
+          <div class="url-box">{{ playlist }}</div>
+          <button type="button" onclick="copyText('{{ playlist }}', this)">Copy</button>
+        </div>
+        <div class="url-row">
+          <div class="url-label">EPG</div>
+          <div class="url-box">{{ epg }}</div>
+          <button type="button" onclick="copyText('{{ epg }}', this)">Copy</button>
+        </div>
+        <p class="hint">In TiviMate, IPTV Smarters, Threadfin or similar, add an <strong>M3U playlist</strong>
+          and use the playlist URL above. The guide URL is embedded in the playlist, but you can paste the EPG
+          URL into the app's EPG field too. Use the machine's <strong>LAN address</strong>, not
+          <code>localhost</code>, if the TV is on another device.</p>
+        <p class="hint">If your app asks for <strong>Xtream Codes</strong> instead of an M3U URL, use the
+          server/username/password in the Xtream card below. The token in the URL is the password.
+          Keep these links private and don't expose port {{ config.port }} to the internet.</p>
+      </section>
+
+      {% if xtream_enabled %}
+      <section class="card">
+        <div class="section-head">
+          <h2>Xtream Codes login</h2>
+          <span class="muted">player_api.php</span>
+        </div>
+        <div class="settings">
+          <div class="setting"><span class="k">Server</span><span class="v">{{ xtream_server }}</span></div>
+          <div class="setting"><span class="k">Username</span><span class="v">{{ xtream_username }}</span></div>
+          <div class="setting"><span class="k">Password</span><span class="v">{{ xtream_password }}</span></div>
+        </div>
+        <p class="hint">In TiviMate or IPTV Smarters choose <strong>Xtream Codes API</strong> and enter
+          these three values. Live channels support HLS and MPEG-TS; VOD and Stash shows appear as
+          Xtream movies and series. Programmes from the last
+          <strong>{{ config.catchup_minutes }} minutes</strong> are advertised as catch-up in the EPG
+          and play directly from the original Stash file, so seeking/fast-forward works.</p>
+      </section>
+      {% endif %}
+
+      <section class="card">
+        <div class="section-head">
+          <h2>Channels</h2>
+          <span class="muted">{{ channels|length }} live{% if config.vod_scenes %} · {{ [config.max_vod_scenes, snapshot.scenes|length]|min }} on demand{% endif %}</span>
+        </div>
+        {% if channels %}
+        <table>
+          <thead>
+            <tr><th>Channel</th><th>Now playing</th><th>Scenes</th></tr>
+          </thead>
+          <tbody>
+          {% for channel in channels %}
+            <tr>
+              <td>
+                <div class="ch">
+                  <img src="{{ channel.logo }}" alt="" loading="lazy">
+                  <div>
+                    <div class="name" title="{{ channel.name }}">{{ channel.name }}</div>
+                    <div class="meta">{{ channel.group_title }} · {{ channel.kind }}</div>
+                  </div>
+                </div>
+              </td>
+              <td>
+                {% if channel.now %}
+                  <div class="now-title" title="{{ channel.now.title }}">{{ channel.now.title }}</div>
+                  <div class="now-time">{{ channel.now.start_local }}–{{ channel.now.stop_local }}</div>
+                {% else %}
+                  <span class="muted">—</span>
+                {% endif %}
+              </td>
+              <td class="num">{{ channel.scene_count }}</td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+        {% else %}
+          <div class="empty">No channels yet. Once Stash has local files, channels appear here per studio and show.</div>
+        {% endif %}
+      </section>
+    </div>
+
+    <div class="grid">
+      <section class="card">
+        <h2>Library</h2>
+        <div class="stats">
+          <div class="stat"><div class="n">{{ snapshot.local_scenes }}</div><div class="l">local scenes</div></div>
+          <div class="stat"><div class="n">{{ channels|length }}</div><div class="l">live channels</div></div>
+          <div class="stat"><div class="n">{{ snapshot.total_scenes }}</div><div class="l">total scenes</div></div>
+          <div class="stat"><div class="n">{{ config.epg_days }}d</div><div class="l">guide window</div></div>
+        </div>
+        <p class="hint">Connected to <code>{{ config.stash_url }}</code>
+          {% if snapshot.fetched_at %}· refreshed {{ snapshot.age_seconds|round(0)|int }}s ago{% endif %}.
+          Up to {{ config.max_scenes }} local scenes are read, {{ config.max_scenes_per_channel }} per channel.</p>
+        {% if config.vod_scenes %}
+        <p class="hint"><strong>On demand:</strong> {{ [config.max_vod_scenes, snapshot.scenes|length]|min }} recent scenes
+          are included under the <code>On demand</code> group in the playlist. These play directly from Stash from
+          the beginning, unlike the live channels.</p>
+        {% endif %}
+      </section>
+
+      <section class="card">
+        <h2>How it works</h2>
+        <p class="hint">Each studio (and each Stash show/group) becomes a live channel. The channel loops its
+          scenes on a fixed clock anchored at 2026-01-01, so the EPG and the stream always agree: tuning in
+          starts at the current programme's offset. Scenes with different codecs are normalised by ffmpeg into
+          one H.264/AAC HLS stream.</p>
+        <p class="hint">Only channels with a connected player are transcoded, and an idle stream stops after
+          {{ config.stream_idle_seconds }}s. At most <strong>{{ config.max_streams }}</strong> channel(s)
+          transcode at once; a new channel replaces the least-recently-used one. Catch-up is served from the
+          original Stash file, so it costs no transcoding and can be seeked.</p>
+        <p class="hint">Only scenes with a local file are included. Streaming is transcoded at up to
+          {{ config.max_height }}p / {{ config.video_bitrate }}; one active channel costs roughly one CPU core.</p>
+      </section>
+
+      <section class="card">
+        <h2>Active streams</h2>
+        {% if streams %}
+        <div class="stream-list">
+          {% for stream in streams %}
+          <div class="stream"><span class="k">{{ stream.key }}</span>{% if stream.now %} · {{ stream.now }}{% endif %} · {{ stream.uptime }}s uptime · {{ stream.idle }}s idle</div>
+          {% endfor %}
+        </div>
+        {% else %}
+          <div class="empty">No active streams. The first tune-in starts ffmpeg and takes a few seconds.</div>
+        {% endif %}
+      </section>
+
+      <section class="card">
+        <h2>Settings</h2>
+        <div class="settings">
+          <div class="setting"><span class="k">Channel modes</span><span class="v">{{ config.channel_modes|join(', ') }}</span></div>
+          <div class="setting"><span class="k">All-channel</span><span class="v">{{ 'on' if config.include_all else 'off' }}</span></div>
+          <div class="setting"><span class="k">Max channels</span><span class="v">{{ config.max_channels }}</span></div>
+          <div class="setting"><span class="k">Active transcodes</span><span class="v">{{ config.max_streams }}</span></div>
+          <div class="setting"><span class="k">Catch-up</span><span class="v">{{ config.catchup_minutes }} min</span></div>
+          <div class="setting"><span class="k">Timezone</span><span class="v">{{ config.timezone }}</span></div>
+          <div class="setting"><span class="k">Guide</span><span class="v">{{ config.epg_days }} days · cap {{ config.epg_max_programs_per_channel }}/channel</span></div>
+          <div class="setting"><span class="k">Output</span><span class="v">{{ config.output_size[0] }}×{{ config.output_size[1] }} · {{ config.video_bitrate }}</span></div>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <footer>
+    <span>IP_SMASH v{{ config.version }} · one container, one playlist, no cloud.</span>
+    <span><a href="/api/status">API status</a> · <a href="/healthz">health</a></span>
+  </footer>
+</div>
+<div class="toast" id="toast">Copied</div>
+<script>
+  function showToast(text) {
+    const el = document.getElementById('toast');
+    el.textContent = text;
+    el.classList.add('show');
+    clearTimeout(window.__toastTimer);
+    window.__toastTimer = setTimeout(() => el.classList.remove('show'), 1500);
+  }
+  async function copyText(text, button) {
+    if (navigator.clipboard && window.isSecureContext) {
+      try {
+        await navigator.clipboard.writeText(text);
+        showToast('Copied to clipboard');
+        return;
+      } catch (err) {
+        /* fall through to the legacy path */
+      }
+    }
+    // The LAN status page is usually plain HTTP, where the Clipboard API is
+    // unavailable. A hidden textarea + execCommand still works on a click.
+    const area = document.createElement('textarea');
+    area.value = text;
+    area.setAttribute('readonly', '');
+    area.style.position = 'fixed';
+    area.style.opacity = '0';
+    document.body.appendChild(area);
+    area.select();
+    try {
+      const ok = document.execCommand('copy');
+      showToast(ok ? 'Copied to clipboard' : 'Select the URL manually');
+    } catch (err) {
+      showToast('Select the URL manually');
+    } finally {
+      area.remove();
+    }
+  }
+  async function refreshNow(form) {
+    const button = form.querySelector('button');
+    button.disabled = true;
+    button.textContent = 'Refreshing…';
+    try {
+      const response = await fetch('/api/refresh', { method: 'POST' });
+      if (!response.ok) throw new Error('refresh failed');
+      location.reload();
+    } catch (err) {
+      showToast('Refresh failed');
+      button.disabled = false;
+      button.textContent = 'Refresh library';
+    }
+    return false;
+  }
+</script>
+</body>
+</html>

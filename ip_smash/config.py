@@ -1,0 +1,147 @@
+"""Environment-driven configuration for IP_SMASH."""
+
+from __future__ import annotations
+
+import os
+import secrets
+from dataclasses import dataclass
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+VERSION = "0.2.0"
+
+
+def _bool(name: str, default: bool) -> bool:
+    raw = os.getenv(name)
+    if raw is None or raw.strip() == "":
+        return default
+    return raw.strip().lower() in {"1", "true", "yes", "on", "y"}
+
+
+def _int(name: str, default: int, minimum: int, maximum: int) -> int:
+    raw = os.getenv(name)
+    try:
+        value = int(raw) if raw not in (None, "") else default
+    except ValueError:
+        value = default
+    return max(minimum, min(maximum, value))
+
+
+def _csv(name: str, default: str) -> tuple[str, ...]:
+    raw = os.getenv(name, default)
+    parts = [part.strip().lower() for part in raw.split(",") if part.strip()]
+    return tuple(dict.fromkeys(parts))
+
+
+@dataclass(frozen=True)
+class Config:
+    version: str
+    stash_url: str
+    stash_api_key: str
+    port: int
+    token: str
+    public_url: str
+    xtream_enabled: bool
+    xtream_username: str
+    xtream_password: str
+    timezone: ZoneInfo
+    channel_modes: tuple[str, ...]
+    include_all: bool
+    min_scenes: int
+    max_channels: int
+    max_scenes: int
+    max_scenes_per_channel: int
+    max_channel_name: int
+    vod_scenes: bool
+    max_vod_scenes: int
+    epg_days: int
+    epg_past_hours: int
+    epg_max_programs_per_channel: int
+    catalog_ttl: int
+    stream_idle_seconds: int
+    max_streams: int
+    catchup_minutes: int
+    hls_time: int
+    hls_list_size: int
+    hls_start_segments: int
+    max_height: int
+    video_preset: str
+    video_crf: int
+    video_bitrate: str
+    audio_bitrate: str
+    demo_mode: bool
+
+    @property
+    def auth_enabled(self) -> bool:
+        return bool(self.token)
+
+    @property
+    def output_size(self) -> tuple[int, int]:
+        width = 1280 if self.max_height <= 720 else 1920
+        return width, self.max_height
+
+    @property
+    def all_enabled(self) -> bool:
+        return self.include_all
+
+    @classmethod
+    def from_env(cls) -> "Config":
+        token = os.getenv("IPTV_TOKEN", "").strip()
+        if not token:
+            # Stable enough for a single container lifetime. Set IPTV_TOKEN
+            # in .env to keep playlist URLs valid across restarts.
+            token = secrets.token_urlsafe(18)
+
+        tz_name = os.getenv("TZ", "UTC").strip() or "UTC"
+        try:
+            tz = ZoneInfo(tz_name)
+        except ZoneInfoNotFoundError:
+            tz = ZoneInfo("UTC")
+
+        modes = _csv("CHANNEL_MODES", "studios,groups")
+        valid_modes = {"studios", "groups", "performers", "tags"}
+        modes = tuple(mode for mode in modes if mode in valid_modes)
+
+        stash_url = os.getenv("STASH_URL", "http://localhost:9999").strip().rstrip("/")
+        if not stash_url:
+            stash_url = "http://localhost:9999"
+
+        return cls(
+            version=VERSION,
+            stash_url=stash_url,
+            stash_api_key=os.getenv("STASH_API_KEY", "").strip(),
+            port=_int("PORT", 8090, 1, 65535),
+            token=token,
+            public_url=os.getenv("PUBLIC_URL", "").strip().rstrip("/"),
+            xtream_enabled=_bool("XTREAM_ENABLED", True),
+            xtream_username=os.getenv("XTREAM_USERNAME", "ip_smash").strip()
+            or "ip_smash",
+            xtream_password=os.getenv("XTREAM_PASSWORD", "").strip() or token,
+            timezone=tz,
+            channel_modes=modes,
+            include_all=_bool("INCLUDE_ALL", True),
+            min_scenes=_int("MIN_SCENES", 1, 1, 10000),
+            max_channels=_int("MAX_CHANNELS", 80, 1, 1000),
+            max_scenes=_int("MAX_SCENES", 5000, 50, 200000),
+            max_scenes_per_channel=_int("MAX_SCENES_PER_CHANNEL", 300, 1, 5000),
+            max_channel_name=_int("MAX_CHANNEL_NAME", 80, 10, 250),
+            vod_scenes=_bool("VOD_SCENES", True),
+            max_vod_scenes=_int("MAX_VOD_SCENES", 250, 0, 5000),
+            epg_days=_int("EPG_DAYS", 7, 1, 30),
+            epg_past_hours=_int("EPG_PAST_HOURS", 6, 0, 168),
+            epg_max_programs_per_channel=_int(
+                "EPG_MAX_PROGRAMS_PER_CHANNEL", 1200, 50, 10000
+            ),
+            catalog_ttl=_int("CATALOG_TTL", 1800, 30, 86400),
+            stream_idle_seconds=_int("STREAM_IDLE_SECONDS", 60, 15, 3600),
+            max_streams=_int("MAX_STREAMS", 2, 1, 12),
+            catchup_minutes=_int("CATCHUP_MINUTES", 60, 0, 1440),
+            hls_time=_int("HLS_TIME", 4, 1, 10),
+            hls_list_size=_int("HLS_LIST_SIZE", 24, 6, 600),
+            hls_start_segments=_int("HLS_START_SEGMENTS", 3, 1, 12),
+            max_height=_int("MAX_HEIGHT", 720, 360, 1080),
+            video_preset=os.getenv("VIDEO_PRESET", "veryfast").strip() or "veryfast",
+            video_crf=_int("VIDEO_CRF", 23, 0, 51),
+            video_bitrate=os.getenv("VIDEO_BITRATE", "3500k").strip() or "3500k",
+            audio_bitrate=os.getenv("AUDIO_BITRATE", "128k").strip() or "128k",
+            demo_mode=_bool("DEMO_MODE", False),
+        )

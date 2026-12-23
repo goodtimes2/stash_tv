@@ -1,0 +1,43 @@
+# Throwaway Stash instance for trying IP_SMASH without touching a real
+# library. Run ./seed.sh (not plain `docker compose up`) so the fake clips
+# and demo studios/shows are created.
+#
+#   cd demo && ./seed.sh
+#
+# UI:    http://localhost:9976
+# Data:  ./data (fake clips), ./config (Stash state, demo plugins)
+name: ip-smash-demo
+
+services:
+  stash:
+    image: stashapp/stash:latest
+    container_name: ip-smash-demo-stash
+    restart: "no"
+    ports:
+      - "9976:9999"
+    environment:
+      - STASH_STASH=/data/
+      - STASH_GENERATED=/generated/
+      - STASH_METADATA=/metadata/
+      - STASH_CACHE=/cache/
+      - STASH_BLOBS=/blobs/
+      - STASH_PORT=9999
+      - TZ=Etc/UTC
+    volumes:
+      - ./config:/root/.stash
+      - ./data:/data
+      - ./metadata:/metadata
+      - ./cache:/cache
+      - ./blobs:/blobs
+      - ./generated:/generated
+    logging:
+      driver: json-file
+      options:
+        max-file: "2"
+        max-size: "2m"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:9999/ >/dev/null 2>&1 || exit 1"]
+      interval: 15s
+      timeout: 5s
+      start_period: 30s
+      retries: 10

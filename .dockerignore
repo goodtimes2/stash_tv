@@ -1,0 +1,10 @@
+.env
+.env.example
+.git
+.gitignore
+__pycache__/
+*.pyc
+demo/
+stash-plugin/
+README.md
+release-notes.md

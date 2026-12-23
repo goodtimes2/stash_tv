@@ -1,0 +1,376 @@
+# IP_SMASH
+
+**IPTV live channels and an XMLTV guide for a local Stash library.**
+Published image: `ghcr.io/goodtimes2/stash_tv:latest`.
+One Docker container (`IP_SMASH`) turns the scenes that have files on disk into
+per-studio live channels, optional per-show/performer/tag channels, and an
+on-demand list. Point TiviMate, IPTV Smarters, Threadfin, VLC or any M3U/XMLTV
+player at it. A small Stash UI plugin adds local-library counts and a link to
+the app inside Stash.
+
+```text
+Stash library ──GraphQL──▶ IP_SMASH ──M3U + XMLTV──▶ IPTV app
+   (local files)             │  ffmpeg
+                             └── HLS live channels + direct VOD
+```
+
+## Why this is a container (and also a Stash plugin)
+
+An IPTV player needs an HTTP endpoint for the playlist, guide, HLS segments and
+media bytes. A Stash UI plugin can add a page to Stash, but it cannot serve
+those endpoints, so the streaming part has to be its own process/container.
+IP_SMASH therefore ships as:
+
+- **`IP_SMASH` Docker container** — the actual M3U/EPG/HLS server, with the
+  full status page, channel list and copyable playlist/EPG URLs.
+- **`stash-plugin/ip_smash`** — a zero-build Stash UI plugin that adds an
+  **IP_SMASH** nav item and page. It reads local scene/studio/show counts from
+  Stash itself and links to the app. Stash's CSP only allows same-origin
+  connections, so the plugin cannot call the app's API directly; the app page
+  is one click away in a new tab.
+
+## Local files only
+
+Stash scenes can exist in two forms:
+
+- **local** — a video file on disk. IP_SMASH can stream this.
+- **metadata-only** — imported from StashDB for a subscription, with no file.
+  There is no media for any player to open, so IP_SMASH cannot stream it.
+
+That is a hard limit of the source, not a missing feature. The app and plugin
+both show a clear "no local files" message with the Stash scene counts. The
+bundled demo seeds four fake local clips so you can test the full player flow
+without touching a real library.
+
+## Quick start (demo library)
+
+```bash
+cd ip-smash
+cp .env.example .env
+# for the bundled demo, set these two lines:
+#   STASH_URL=http://host.docker.internal:9976
+#   DEMO_MODE=1
+# also put a fixed IPTV_TOKEN in .env so URLs survive restarts
+(cd demo && ./seed.sh)             # demo Stash: http://localhost:9976
+docker compose up -d --build       # app: http://localhost:8090
+```
+
+The checked-out `.env` in this workspace already points at the demo instance
+(`STASH_URL=http://host.docker.internal:9976`, `DEMO_MODE=1`, and
+`PUBLIC_URL` set to this machine's LAN address). Open:
+
+- `http://localhost:8090/` — status, channels, copyable playlist/EPG URLs.
+- `http://localhost:9976/ip-smash` — the same status inside Stash's UI.
+- `http://localhost:9976/` — the demo Stash instance.
+
+The demo script generates the fake clips inside the Stash container, creates
+two studios and two shows, and loads the UI plugin. Re-running it is safe.
+
+## Connect an IPTV app
+
+From the status page, copy the **playlist** URL:
+
+```text
+http://<server-lan-ip>:8090/iptv/<token>/playlist.m3u
+```
+
+Add it as an **M3U playlist** in your player. The guide URL is embedded
+(`url-tvg`/`x-tvg-url`), but you can also paste the **EPG** URL separately.
+Use the server's LAN address, not `localhost`, when the TV/phone is a
+different device.
+
+### Xtream Codes API
+
+Many apps ask for **Xtream Codes** instead of (or as well as) an M3U URL.
+IP_SMASH implements the de-facto panel API. On the status page there is an
+**Xtream Codes login** card with:
+
+```text
+Server:   http://192.168.1.20:8090
+Username: ip_smash
+Password: <IPTV_TOKEN>
+```
+
+The password defaults to `IPTV_TOKEN`; set `XTREAM_PASSWORD` if you want a
+separate one. The endpoints are:
+
+- `player_api.php` — login, live/VOD/series categories and lists, VOD info,
+  series info, short EPG and the simple data table.
+- `get.php?type=m3u_plus` — the same M3U playlist as the token URL.
+- `xmltv.php` — the XMLTV guide (gzip when the client accepts it).
+- `/live/<user>/<pass>/<stream_id>.m3u8` — live HLS.
+- `/live/<user>/<pass>/<stream_id>.ts` — a continuous MPEG-TS view of the
+  same live channel.
+- `/movie/<user>/<pass>/<stream_id>.<ext>` — on-demand scene.
+- `/series/<user>/<pass>/<episode_id>.<ext>` — an episode from a Stash show.
+
+`allowed_output_formats` advertises both `m3u8` and `ts`. Movies and series
+streams redirect to the direct Stash proxy (Range-capable, no transcode); the
+player must follow the redirect. Most Xtream clients do. If one does not, use
+the M3U playlist instead.
+
+### Catch-up / rewind
+
+Channels advertise `tv_archive=1` and `tv_archive_duration=60`. Past
+programmes within the last hour are available as catch-up in clients that
+support it (TiviMate, IPTV Smarters, etc.). Selecting one plays the original
+Stash scene from its start; because that is the source file, seeking,
+rewinding and fast-forwarding within the programme work normally.
+
+Two URL forms are implemented:
+
+```text
+/streaming/timeshift.php?username=...&password=...&stream=<id>&start=YYYY-MM-DD:HH-MM&duration=60
+/timeshift/<user>/<pass>/<duration>/<start>/<stream_id>.m3u8
+```
+
+Catch-up maps the requested start to the EPG programme (one Stash scene) and
+redirects to the direct, Range-capable scene stream. It does **not** need the
+channel to be live/transcoding at the time. It only covers the configured
+`CATCHUP_MINUTES` window; older requests return 404. The M3U mode does not add
+catch-up tags, so catch-up is an Xtream-mode feature.
+
+What appears:
+
+- `Live` — the optional "All local scenes" channel.
+- `Studios` — one channel per Stash studio.
+- `Shows` — one channel per Stash group/show (when `groups` is enabled).
+- `Performers` / `Tags` — optional channel families.
+- `On demand` — individual scenes that play directly from Stash from the
+  start (no transcode). These are VOD entries, not live channels.
+
+Live channels loop their scenes on a fixed clock anchored at 2026-01-01 in the
+configured timezone. The guide and stream use the same clock, so tuning in
+starts at the current programme's offset. A channel with only a few scenes
+simply loops them forever.
+
+## TrueNAS
+
+Runs on **TrueNAS SCALE 24.10+** (Docker/Compose), not on CORE or the older
+Kubernetes-based SCALE apps. The image is public in GHCR, so install it from
+**Apps → Discover → Custom App → Install via YAML** with
+[`docker-compose.truenas.yml`](docker-compose.truenas.yml). See
+[`TRUENAS.md`](TRUENAS.md) for the Stash networking, CPU and volume notes.
+
+## Point it at your real Stash
+
+Edit `.env`:
+
+```dotenv
+STASH_URL=http://host.docker.internal:9999
+STASH_API_KEY=            # only if Stash authentication is enabled
+IPTV_TOKEN=<random>       # python3 -c "import secrets; print(secrets.token_urlsafe(24))"
+DEMO_MODE=0
+TZ=America/Chicago
+PUBLIC_URL=               # optional, e.g. http://192.168.1.20:8090
+```
+
+Then:
+
+```bash
+docker compose up -d
+```
+
+Open `http://<server>:8090/` and press **Refresh library**. If Stash runs in
+another compose project, use its service name and network instead of
+`host.docker.internal`:
+
+```yaml
+services:
+  ip-smash:
+    networks: [stash_net]
+  # ...
+networks:
+  stash_net:
+    external: true
+    name: stash_default
+```
+
+…and set `STASH_URL=http://stash:9999`.
+
+### Stash authentication
+
+Create an API key in **Stash → Settings → Security**. Put it in
+`STASH_API_KEY`. IP_SMASH sends it as the `ApiKey` header to GraphQL, image
+and stream endpoints.
+
+## Install the Stash UI plugin
+
+The plugin is optional but gives you the status page inside Stash.
+
+```bash
+./scripts/install-plugin.sh /path/to/stash/config/plugins
+# then Settings → Plugins → Reload plugins
+```
+
+For the Docker stacks here, that is usually:
+
+```bash
+./scripts/install-plugin.sh ../stash-test/config/plugins
+```
+
+It adds an **IP_SMASH** item to the main nav and a page at `/ip-smash`. On
+first visit it assumes the app is on the same host at port `8090`; change the
+**IP_SMASH app URL** field if it is elsewhere. The page shows the counts Stash
+reports (`local` vs `total` scenes, studios, shows) and opens the app for the
+playlist, guide and channel list. The plugin never proxies media, and Stash's
+`connect-src 'self'` CSP means it deliberately does not fetch the app's API.
+
+## Channels and guide
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `CHANNEL_MODES` | `studios,groups` | Any of `studios`, `groups`, `performers`, `tags`. |
+| `INCLUDE_ALL` | `1` | Add the single "All local scenes" channel. |
+| `MIN_SCENES` | `1` | Skip a studio/show/etc. with fewer local scenes. |
+| `MAX_CHANNELS` | `80` | Overall cap. Kinds are picked round-robin so shows are not crowded out by studios. |
+| `MAX_SCENES` | `5000` | Most local scenes read from Stash per refresh. |
+| `MAX_SCENES_PER_CHANNEL` | `300` | Scenes looped per channel. |
+| `VOD_SCENES` | `1` | Add individual scenes under `On demand`. |
+| `MAX_VOD_SCENES` | `250` | VOD entries in the playlist. |
+| `EPG_DAYS` | `7` | Guide horizon. |
+| `EPG_PAST_HOURS` | `6` | Guide history. |
+| `EPG_MAX_PROGRAMS_PER_CHANNEL` | `1200` | Safety cap for very short scenes. A normal 20–40 minute scene never hits it. |
+| `TZ` | `Etc/UTC` | Programme clock and local display times. |
+| `CATALOG_TTL` | `1800` | Seconds before library metadata is refreshed. |
+| `MAX_STREAMS` | `2` | Maximum channels transcoded simultaneously; a new channel evicts the least-recently-used one. Set to `1` on a small host. |
+| `STREAM_IDLE_SECONDS` | `60` | Stop a channel's ffmpeg processes after this long without a player request. |
+| `CATCHUP_MINUTES` | `60` | Xtream catch-up window; `0` disables catch-up. |
+
+The EPG is generated from the cached catalog, so a library refresh can shift
+the future schedule slightly. Streams that are already running keep their
+current session.
+
+## Streaming details
+
+- **HLS** (`application/vnd.apple.mpegurl`) with 1-second segments and a
+  4-minute sliding playlist. The app can answer a fresh channel in about
+  1.5–2 seconds; TiviMate adds its own buffer on top. Switching is fast
+  because the old channel is SIGKILLed and the muxer probes only a short
+  prefix of the live pipe.
+- Sources are normalised to **H.264/AAC, 720p, 30 fps** by default. Mixed
+  codecs (H.264/HEVC/AV1, AAC/Opus, different sizes) and silent clips are all
+  handled. ffmpeg reads directly from Stash, not through the app's HTTP thread,
+  so a long scene does not tie up a web worker.
+- Only channels a player is actually tuned to are transcoded. At most
+  `MAX_STREAMS` (default 2) run at once; a new channel immediately SIGKILLs
+  the least-recently-used one so a channel switch is not held up by a graceful
+  shutdown. Idle channels stop after `STREAM_IDLE_SECONDS` (default 60). Set
+  `MAX_STREAMS=1` on a small host. Switching channels costs the new ffmpeg
+  startup plus the player's buffer; about 2 seconds on the app side, then
+  TiviMate's buffering.
+- One active channel is roughly **one CPU core**. The stream is transcoded live;
+  it is not a direct file copy. If playback stutters, check host load, set
+  `MAX_STREAMS=1`, lower `MAX_HEIGHT`, or use `VIDEO_PRESET=ultrafast`.
+- On-demand and catch-up entries proxy the original Stash file with HTTP Range
+  support, no transcode. They work when the player supports the source codec.
+
+## Configuration reference
+
+All settings are environment variables; see `.env.example` for comments.
+The most useful:
+
+```dotenv
+STASH_URL=http://host.docker.internal:9999
+STASH_API_KEY=
+IPTV_PORT=8090
+IPTV_TOKEN=...
+PUBLIC_URL=
+TZ=Etc/UTC
+CHANNEL_MODES=studios,groups
+INCLUDE_ALL=1
+MAX_CHANNELS=80
+VOD_SCENES=1
+EPG_DAYS=7
+MAX_HEIGHT=720
+VIDEO_BITRATE=3500k
+
+# Xtream Codes API
+XTREAM_ENABLED=1
+XTREAM_USERNAME=ip_smash
+XTREAM_PASSWORD=          # blank = IPTV_TOKEN
+```
+
+`IPTV_PORT` is the host port. The container always listens on 8090.
+
+## Troubleshooting
+
+**"Connected, but there are no local video files"**
+Stash has scenes but no files on disk. Check the counts on the status page;
+this is normal for a metadata-only subscription library. Add local files, or
+point `STASH_URL` at the Stash instance that has them.
+
+**"Can't reach Stash" from inside the container**
+`localhost` inside the container is the container, not the host. Use
+`host.docker.internal:9999` (the compose file adds the host-gateway mapping),
+the Stash service name on a shared Docker network, or the host's LAN IP.
+Verify with:
+
+```bash
+docker exec IP_SMASH python -c \
+  "import urllib.request; print(urllib.request.urlopen('http://host.docker.internal:9999/', timeout=5).status)"
+```
+
+**Playlist loads but a channel returns 503**
+The first tune-in starts ffmpeg and waits for the first segment. Check the
+container logs; the per-session ffmpeg log path is shown in `/api/status`
+under `streams[].log`. Common causes: the scene file disappeared, Stash
+returned 401 (wrong API key), or the server is too slow to encode.
+
+**Guide is huge or apps choke**
+The EPG is gzip-compressed when the client sends `Accept-Encoding: gzip`.
+`EPG_MAX_PROGRAMS_PER_CHANNEL` caps pathological short-scene loops. Lower
+`EPG_DAYS` or `MAX_CHANNELS` for very large libraries.
+
+**The TV can't reach the URLs**
+The URLs are built from the request host, so opening the app via
+`localhost` produces `localhost` links. Open the status page via the server's
+LAN IP, or set `PUBLIC_URL` explicitly. Do not expose the port to the
+internet: the token in the URL is the only password.
+
+**Reverse proxy / HTTPS**
+Set `PUBLIC_URL` to the external base URL, and make sure `/iptv/*` is proxied
+with streaming (no buffering) and long read timeouts. The guide and playlist
+are static-ish; HLS segments are short-lived files.
+
+## Security
+
+- The IPTV token is a bearer secret in the URL path. Treat the playlist/EPG
+  links like passwords.
+- No other authentication is built in. Run it on a trusted LAN or behind your
+  own reverse-proxy auth. Do not publish port 8090 directly.
+- The `/api/status` endpoint exposes the playlist/EPG URLs (and therefore the
+  token). It is same-origin only; the Stash UI plugin does not call it (Stash's
+  CSP blocks cross-origin fetches). Treat the endpoint as sensitive and do not
+  expose the app to untrusted networks.
+
+## Repository layout
+
+```text
+ip-smash/
+  ip_smash/            Flask app, Stash client, catalog, schedule, guide,
+                       streams, Xtream Codes API
+  templates/           status page
+  stash-plugin/        optional Stash UI plugin (ip_smash.yml/.js/.css)
+  demo/                throwaway Stash stack + seed.py (fake local clips)
+  docker-compose.yml   the IP_SMASH container (local build)
+  docker-compose.truenas.yml  TrueNAS SCALE compose (GHCR image)
+  TRUENAS.md           TrueNAS SCALE install guide
+  Dockerfile           python + ffmpeg
+  .env.example         all settings, commented
+```
+
+## Known limitations
+
+- No remote/stream-link playback: metadata-only scenes have no direct media.
+- Live channels are transcoded; no hardware acceleration is configured by
+  default. Add `/dev/dri` and an ffmpeg `-hwaccel` variant if you need it.
+- Catch-up is limited to `CATCHUP_MINUTES` (default 60) and is served from the
+  original Stash files. It is per-programme, not a continuous 1-hour scrub bar
+  on the live channel. The live HLS window itself is only a few segments.
+- No per-user playlists or tokens yet; one token grants the whole library.
+- IPTV apps differ in HLS/VOD support. Xtream clients can use HLS or TS live
+  output; VOD/series rely on redirects, so use the M3U playlist if a client
+  refuses them.
+- Xtream series are Stash groups/shows; a scene in several groups appears in
+  each series.

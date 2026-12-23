@@ -1,0 +1,15 @@
+# Local runtime config (contains the IPTV token). Not tracked by git.
+.env
+hls/
+__pycache__/
+*.pyc
+.ip-smash/
+demo/config/
+demo/data/
+demo/metadata/
+demo/cache/
+demo/blobs/
+demo/generated/
+demo/logs/
+
+ip-smash-image.tar.gz
