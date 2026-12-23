@@ -29,6 +29,7 @@ def main() -> None:
 
     log.info("IP_SMASH %s", config.version)
     log.info("Stash: %s", config.stash_url)
+    log.info("PUBLIC_URL: %s", config.public_url or "(request host)")
     log.info("mode: %s; channels: %s", "demo" if config.demo_mode else "live", ",".join(config.channel_modes))
     log.info("listening on 0.0.0.0:%s", config.port)
     try:

@@ -205,14 +205,29 @@ def create_app(config: Config | None = None) -> Flask:
     def image(token: str, kind: str, object_id: str) -> Response:
         if kind not in {"scene", "studio", "performer", "group"}:
             abort(404)
+        if config.icon_debug:
+            log.info("image request %s/%s", kind, object_id)
         try:
             upstream = state.catalog.client.open_image(kind, object_id)
         except Exception as exc:
-            log.debug("image proxy failed for %s/%s: %s", kind, object_id, exc)
+            log.warning("image proxy failed for %s/%s: %s", kind, object_id, exc)
             return _placeholder()
         if upstream.status_code != 200:
+            log.warning(
+                "image %s/%s upstream HTTP %s (%s)",
+                kind,
+                object_id,
+                upstream.status_code,
+                upstream.headers.get("Content-Type", "unknown"),
+            )
             upstream.close()
             return _placeholder()
+
+        content_type = upstream.headers.get("Content-Type", "unknown")
+        if config.icon_debug:
+            log.info("image %s/%s -> %s", kind, object_id, content_type)
+        else:
+            log.debug("image %s/%s -> %s", kind, object_id, content_type)
 
         def generate():
             try:

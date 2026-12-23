@@ -7,7 +7,7 @@ import secrets
 from dataclasses import dataclass
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-VERSION = "0.2.0"
+VERSION = "0.2.1"
 
 
 def _bool(name: str, default: bool) -> bool:
@@ -60,6 +60,7 @@ class Config:
     stream_idle_seconds: int
     max_streams: int
     catchup_minutes: int
+    icon_debug: bool
     hls_time: int
     hls_list_size: int
     hls_start_segments: int
@@ -135,6 +136,7 @@ class Config:
             stream_idle_seconds=_int("STREAM_IDLE_SECONDS", 60, 15, 3600),
             max_streams=_int("MAX_STREAMS", 2, 1, 12),
             catchup_minutes=_int("CATCHUP_MINUTES", 60, 0, 1440),
+            icon_debug=_bool("ICON_DEBUG", False),
             hls_time=_int("HLS_TIME", 4, 1, 10),
             hls_list_size=_int("HLS_LIST_SIZE", 24, 6, 600),
             hls_start_segments=_int("HLS_START_SEGMENTS", 3, 1, 12),

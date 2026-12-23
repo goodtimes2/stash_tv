@@ -6,7 +6,7 @@ panel API used by TiviMate, IPTV Smarters and similar apps:
     /player_api.php?username=...&password=...&action=...
     /get.php?username=...&password=...&type=m3u_plus&output=ts
     /xmltv.php?username=...&password=...
-    /live/<user>/<pass>/<stream_id>.m3u8 (or .ts)
+    /live/<user>/<pass>/<stream_id>.m3u8 (legacy .ts redirects here)
     /movie/<user>/<pass>/<stream_id>.<ext>
     /series/<user>/<pass>/<episode_id>.<ext>
 
@@ -256,7 +256,7 @@ def _login_payload(config: Config, state) -> dict[str, Any]:
             "active_cons": str(len(state.streams.status())),
             "created_at": str(int(time.time())),
             "max_connections": "8",
-            "allowed_output_formats": ["m3u8", "ts"],
+            "allowed_output_formats": ["m3u8"],
         },
         "server_info": {
             "url": parsed.hostname or "localhost",
@@ -694,22 +694,31 @@ def live_stream(username: str, password: str, stream_id: str, ext: str) -> Respo
     if not channel:
         abort(404)
 
-    if ext.lower() not in ("m3u8", "ts"):
+    if ext.lower() == "ts":
+        # Legacy TiviMate sources may still ask for the old TS URL. Send them
+        # to HLS; the login now advertises m3u8 only.
+        return redirect(
+            url_for(
+                "xtream.live_stream",
+                username=username,
+                password=password,
+                stream_id=stream_id,
+                ext="m3u8",
+            ),
+            code=302,
+        )
+    if ext.lower() != "m3u8":
         abort(404)
     try:
         session = _state().streams.get_live(channel.id)
     except StreamError as exc:
         return Response(f"# IP_SMASH stream error\n# {exc}\n", 503, mimetype="text/plain")
-    if ext.lower() == "m3u8":
-        try:
-            body = _state().streams.playlist_for(session)
-        except StreamError as exc:
-            return Response(f"# IP_SMASH stream error\n# {exc}\n", 503, mimetype="text/plain")
-        response = Response(body, mimetype="application/vnd.apple.mpegurl")
-        response.headers["Cache-Control"] = "no-store"
-        return response
-    response = Response(_ts_stream(session), mimetype="video/mp2t")
-    response.headers["Cache-Control"] = "no-cache"
+    try:
+        body = _state().streams.playlist_for(session)
+    except StreamError as exc:
+        return Response(f"# IP_SMASH stream error\n# {exc}\n", 503, mimetype="text/plain")
+    response = Response(body, mimetype="application/vnd.apple.mpegurl")
+    response.headers["Cache-Control"] = "no-store"
     return response
 
 
@@ -903,49 +912,4 @@ def _gzip_response(body: bytes, mimetype: str) -> Response:
     return Response(body, mimetype=mimetype)
 
 
-def _ts_stream(session) -> Any:
-    """Turn the live HLS sliding window into a continuous MPEG-TS response."""
-    seen: set[str] = set()
-    started = False
-    while True:
-        if session.stop_event.is_set():
-            break
-        try:
-            text = session.playlist_path.read_text(encoding="utf-8")
-        except OSError:
-            if not session.alive:
-                break
-            time.sleep(1)
-            continue
 
-        names = [
-            line.strip()
-            for line in text.splitlines()
-            if line.strip() and not line.startswith("#")
-        ]
-        if not started:
-            # Start near live, not at the oldest segment in the window.
-            names = names[-3:]
-            started = True
-
-        for name in names:
-            if name in seen:
-                continue
-            seen.add(name)
-            path = session.directory / name
-            try:
-                with open(path, "rb") as handle:
-                    while True:
-                        chunk = handle.read(64 * 1024)
-                        if not chunk:
-                            break
-                        yield chunk
-            except OSError:
-                continue
-            session.touch()
-
-        if len(seen) > 200:
-            seen = set(list(seen)[-120:])
-        if "#EXT-X-ENDLIST" in text and not session.alive:
-            break
-        time.sleep(0.5)

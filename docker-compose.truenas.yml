@@ -35,6 +35,8 @@ services:
       CATCHUP_MINUTES: "60"
       XTREAM_USERNAME: "ip_smash"
       XTREAM_PASSWORD: "CHANGE_ME"
+      # Set to 1 while diagnosing missing channel logos, then back to 0.
+      # ICON_DEBUG: "1"
       # If the NAS is weak, try these:
       # MAX_HEIGHT: "480"
       # VIDEO_PRESET: "ultrafast"

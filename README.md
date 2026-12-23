@@ -99,12 +99,11 @@ separate one. The endpoints are:
 - `get.php?type=m3u_plus` — the same M3U playlist as the token URL.
 - `xmltv.php` — the XMLTV guide (gzip when the client accepts it).
 - `/live/<user>/<pass>/<stream_id>.m3u8` — live HLS.
-- `/live/<user>/<pass>/<stream_id>.ts` — a continuous MPEG-TS view of the
-  same live channel.
 - `/movie/<user>/<pass>/<stream_id>.<ext>` — on-demand scene.
 - `/series/<user>/<pass>/<episode_id>.<ext>` — an episode from a Stash show.
 
-`allowed_output_formats` advertises both `m3u8` and `ts`. Movies and series
+`allowed_output_formats` advertises **HLS (`m3u8`) only**. Legacy clients that
+still request `/live/...ts` are redirected to the HLS URL. Movies and series
 streams redirect to the direct Stash proxy (Range-capable, no transcode); the
 player must follow the redirect. Most Xtream clients do. If one does not, use
 the M3U playlist instead.
@@ -236,6 +235,7 @@ playlist, guide and channel list. The plugin never proxies media, and Stash's
 | `MAX_STREAMS` | `2` | Maximum channels transcoded simultaneously; a new channel evicts the least-recently-used one. Set to `1` on a small host. |
 | `STREAM_IDLE_SECONDS` | `60` | Stop a channel's ffmpeg processes after this long without a player request. |
 | `CATCHUP_MINUTES` | `60` | Xtream catch-up window; `0` disables catch-up. |
+| `ICON_DEBUG` | `0` | Log every channel/image request at INFO; use temporarily when logos are not loading. |
 
 The EPG is generated from the cached catalog, so a library refresh can shift
 the future schedule slightly. Streams that are already running keep their
