@@ -143,6 +143,21 @@ configured timezone. The guide and stream use the same clock, so tuning in
 starts at the current programme's offset. A channel with only a few scenes
 simply loops them forever.
 
+### Studio series / next video
+
+In Xtream mode, every studio is also exposed as a **series**:
+
+- Categories → **Studios** → pick a studio.
+- Its episodes are that studio's local scenes.
+- Use the player's **next/previous episode** controls to skip to another video
+  in the same studio without waiting for the live channel's schedule.
+- `SERIES_START_OFFSET=90` starts every episode **1:30 in**; `0` starts at the
+  beginning. The episode stream is a `-c copy` remux, not a transcode.
+
+This does not change the live channels or the `On demand` entries; it is an
+additional Xtream series view. Stash groups, when present, still appear under
+**Shows**.
+
 ## TrueNAS
 
 Runs on **TrueNAS SCALE 24.10+** (Docker/Compose), not on CORE or the older
@@ -235,6 +250,7 @@ playlist, guide and channel list. The plugin never proxies media, and Stash's
 | `MAX_STREAMS` | `2` | Maximum channels transcoded simultaneously; a new channel evicts the least-recently-used one. Set to `1` on a small host. |
 | `STREAM_IDLE_SECONDS` | `60` | Stop a channel's ffmpeg processes after this long without a player request. |
 | `CATCHUP_MINUTES` | `60` | Xtream catch-up window; `0` disables catch-up. |
+| `SERIES_START_OFFSET` | `0` | Start every Xtream series episode this many seconds in; `90` skips the first 1:30. |
 | `ICON_DEBUG` | `0` | Log every channel/image request at INFO; use temporarily when logos are not loading. |
 
 The EPG is generated from the cached catalog, so a library refresh can shift
@@ -372,5 +388,5 @@ ip-smash/
 - IPTV apps differ in HLS/VOD support. Xtream clients can use HLS or TS live
   output; VOD/series rely on redirects, so use the M3U playlist if a client
   refuses them.
-- Xtream series are Stash groups/shows; a scene in several groups appears in
-  each series.
+- Xtream series include both Stash groups (`Shows`) and studios (`Studios`); a
+  scene in several groups appears in each series.

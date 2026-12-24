@@ -6,6 +6,8 @@ import gzip
 import hmac
 import logging
 import os
+import signal
+import subprocess
 import threading
 import time
 from datetime import datetime, timezone
@@ -20,6 +22,7 @@ from flask import (
     render_template,
     request,
     send_file,
+    stream_with_context,
 )
 
 from .catalog import Catalog, CatalogSnapshot
@@ -200,6 +203,22 @@ def create_app(config: Config | None = None) -> Flask:
             abort(404)
         return _proxy_scene(state, scene_id)
 
+    @app.route(
+        "/iptv/<token>/start/<scene_id>.<extension>", methods=["GET", "HEAD"]
+    )
+    @_token_required(config)
+    def start_scene(token: str, scene_id: str, extension: str) -> Response:
+        if not scene_id.isdigit() or not extension.isalnum():
+            abort(404)
+        try:
+            offset = int(request.args.get("offset", config.series_start_offset))
+        except (TypeError, ValueError):
+            offset = config.series_start_offset
+        offset = max(0, min(offset, 3600))
+        if offset <= 0:
+            return _proxy_scene(state, scene_id)
+        return _remux_scene(state, scene_id, offset)
+
     @app.get("/iptv/<token>/img/<kind>/<object_id>")
     @_token_required(config)
     def image(token: str, kind: str, object_id: str) -> Response:
@@ -255,6 +274,77 @@ def create_app(config: Config | None = None) -> Flask:
         return Response("Not found\n", status=404, mimetype="text/plain")
 
     return app
+
+
+def _remux_scene(state: AppState, scene_id: str, offset: int) -> Response:
+    """Start a series episode at an offset without re-encoding."""
+    client = state.catalog.client
+    command = [
+        "ffmpeg",
+        "-hide_banner",
+        "-loglevel",
+        "warning",
+        "-nostdin",
+        "-re",
+    ]
+    if client.api_key:
+        command.extend(["-headers", f"ApiKey: {client.api_key}\r\n"])
+    command.extend(
+        [
+            "-ss",
+            str(offset),
+            "-i",
+            f"{client.url}/scene/{scene_id}/stream",
+            "-map",
+            "0:v:0",
+            "-map",
+            "0:a:0?",
+            "-c",
+            "copy",
+            "-mpegts_flags",
+            "+resend_headers",
+            "-f",
+            "mpegts",
+            "pipe:1",
+        ]
+    )
+    if request.method == "HEAD":
+        return Response(status=200, mimetype="video/mp2t")
+
+    log.info("series episode %s starting at %ss", scene_id, offset)
+    process = subprocess.Popen(
+        command,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+        start_new_session=True,
+    )
+
+    def generate():
+        try:
+            assert process.stdout is not None
+            while True:
+                chunk = process.stdout.read(256 * 1024)
+                if not chunk:
+                    break
+                yield chunk
+        finally:
+            if process.poll() is None:
+                try:
+                    os.killpg(os.getpgid(process.pid), signal.SIGTERM)
+                except (ProcessLookupError, PermissionError):
+                    process.terminate()
+            try:
+                process.stdout.close()  # type: ignore[union-attr]
+            except Exception:
+                pass
+            try:
+                process.wait(timeout=3)
+            except subprocess.TimeoutExpired:
+                process.kill()
+
+    response = Response(stream_with_context(generate()), mimetype="video/mp2t")
+    response.headers["Cache-Control"] = "no-store"
+    return response
 
 
 def _proxy_scene(state: AppState, scene_id: str) -> Response:
@@ -387,6 +477,7 @@ def _status_payload(
             "video_bitrate": config.video_bitrate,
             "max_streams": config.max_streams,
             "catchup_minutes": config.catchup_minutes,
+            "series_start_offset": config.series_start_offset,
             "stream_idle_seconds": config.stream_idle_seconds,
         },
     }

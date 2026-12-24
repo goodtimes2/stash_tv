@@ -48,6 +48,7 @@ bp = Blueprint("xtream", __name__)
 
 VOD_CATEGORY = "On demand"
 SERIES_CATEGORY = "Shows"
+STUDIO_SERIES_CATEGORY = "Studios"
 
 
 # ---------------------------------------------------------------- auth/context
@@ -180,12 +181,18 @@ def _vod_map(config: Config, snapshot: CatalogSnapshot) -> dict[int, Scene]:
 @dataclass
 class SeriesEntry:
     id: int
-    group_id: str
+    source_id: str
     name: str
     scenes: list[Scene]
+    kind: str
+    category: str
 
 
 def _series_map(snapshot: CatalogSnapshot) -> dict[int, SeriesEntry]:
+    used: set[int] = set()
+    result: dict[int, SeriesEntry] = {}
+
+    # Stash groups become "Shows".
     buckets: dict[str, list[Scene]] = {}
     names: dict[str, str] = {}
     for scene in snapshot.scenes:
@@ -193,8 +200,6 @@ def _series_map(snapshot: CatalogSnapshot) -> dict[int, SeriesEntry]:
             buckets.setdefault(group_id, []).append(scene)
             names.setdefault(group_id, group_name)
 
-    used: set[int] = set()
-    result: dict[int, SeriesEntry] = {}
     ordered = sorted(
         buckets,
         key=lambda group_id: (-len(buckets[group_id]), names[group_id].lower()),
@@ -208,25 +213,51 @@ def _series_map(snapshot: CatalogSnapshot) -> dict[int, SeriesEntry]:
                 _scene_id_key(scene.id),
             ),
         )
-        series_id = _unique_id("series", group_id, used)
+        series_id = _unique_id("series", f"group:{group_id}", used)
         result[series_id] = SeriesEntry(
             id=series_id,
-            group_id=group_id,
+            source_id=group_id,
             name=names[group_id],
             scenes=scenes,
+            kind="group",
+            category=SERIES_CATEGORY,
+        )
+
+    # Every live studio channel also becomes a series. This is the "pick a
+    # studio, then next/previous through its videos" view.
+    for channel in snapshot.channels:
+        if channel.kind != "studio" or not channel.scenes:
+            continue
+        series_id = _unique_id("series", f"studio:{channel.id}", used)
+        result[series_id] = SeriesEntry(
+            id=series_id,
+            source_id=channel.id,
+            name=channel.name,
+            scenes=channel.scenes,
+            kind="studio",
+            category=STUDIO_SERIES_CATEGORY,
         )
     return result
 
 
 def _episode_map(snapshot: CatalogSnapshot) -> dict[int, Scene]:
-    scenes = {
-        scene.id: scene for scene in snapshot.scenes if scene.group_ids
-    }
+    scenes: dict[str, Scene] = {}
+    for series in _series_map(snapshot).values():
+        for scene in series.scenes:
+            scenes.setdefault(scene.id, scene)
     used: set[int] = set()
     result: dict[int, Scene] = {}
     for scene_id in sorted(scenes, key=_scene_id_key):
         result[_unique_id("episode", scene_id, used)] = scenes[scene_id]
     return result
+
+
+def _episode_offset(config: Config, scene: Scene) -> int:
+    if config.series_start_offset <= 0:
+        return 0
+    # Leave a few seconds at the end rather than starting at/past the end.
+    upper = max(0, int(scene.playable_duration) - 5)
+    return min(config.series_start_offset, upper)
 
 
 def _scene_id_key(value: str) -> tuple[int, str]:
@@ -391,25 +422,37 @@ def _vod_info(
 
 
 def _series_categories(snapshot: CatalogSnapshot) -> list[dict[str, Any]]:
-    if not _series_map(snapshot):
+    series = _series_map(snapshot)
+    if not series:
         return []
-    return [
-        {
-            "category_id": _category_id(SERIES_CATEGORY),
-            "category_name": SERIES_CATEGORY,
-            "parent_id": 0,
-        }
-    ]
+    categories = []
+    if any(entry.kind == "group" for entry in series.values()):
+        categories.append(
+            {
+                "category_id": _category_id(SERIES_CATEGORY),
+                "category_name": SERIES_CATEGORY,
+                "parent_id": 0,
+            }
+        )
+    if any(entry.kind == "studio" for entry in series.values()):
+        categories.append(
+            {
+                "category_id": _category_id(STUDIO_SERIES_CATEGORY),
+                "category_name": STUDIO_SERIES_CATEGORY,
+                "parent_id": 0,
+            }
+        )
+    return categories
 
 
 def _series_list(
     config: Config, snapshot: CatalogSnapshot, category_id: str = ""
 ) -> list[dict[str, Any]]:
-    if category_id and category_id != _category_id(SERIES_CATEGORY):
-        return []
     base = _base_url(config)
     result = []
     for number, series in enumerate(_series_map(snapshot).values(), start=1):
+        if category_id and category_id != _category_id(series.category):
+            continue
         first = series.scenes[0] if series.scenes else None
         icon = image_url(config, base, "scene", first.id) if first else ""
         result.append(
@@ -430,7 +473,7 @@ def _series_list(
                 "backdrop_path": [],
                 "youtube_trailer": "",
                 "episode_run_time": "",
-                "category_id": _category_id(SERIES_CATEGORY),
+                "category_id": _category_id(series.category),
             }
         )
     return result
@@ -454,6 +497,8 @@ def _series_info(
         episode_id = episode_ids.get(scene.id)
         if not episode_id:
             continue
+        offset = _episode_offset(config, scene)
+        effective_duration = max(1.0, scene.playable_duration - offset)
         episodes.append(
             {
                 "id": str(episode_id),
@@ -462,8 +507,8 @@ def _series_info(
                 "container_extension": scene.extension,
                 "info": {
                     "plot": scene.details,
-                    "duration_secs": int(scene.playable_duration),
-                    "duration": _duration_str(scene.playable_duration),
+                    "duration_secs": int(effective_duration),
+                    "duration": _duration_str(effective_duration),
                     "movie_image": image_url(config, base, "scene", scene.id),
                     "releasedate": scene.date,
                     "rating": "0",
@@ -505,7 +550,7 @@ def _series_info(
             "backdrop_path": [],
             "youtube_trailer": "",
             "episode_run_time": "",
-            "category_id": _category_id(SERIES_CATEGORY),
+            "category_id": _category_id(series.category),
         },
         "episodes": {"1": episodes},
     }
@@ -822,6 +867,18 @@ def series_stream(
     scene = _episode_map(snapshot).get(int(episode_id))
     if not scene:
         abort(404)
+    offset = _episode_offset(config, scene)
+    if offset > 0:
+        return redirect(
+            url_for(
+                "start_scene",
+                token=config.token,
+                scene_id=scene.id,
+                extension=scene.extension,
+                offset=offset,
+            ),
+            code=302,
+        )
     return redirect(
         vod_url(config, _base_url(config), scene.id, scene.extension), code=302
     )
