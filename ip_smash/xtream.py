@@ -39,7 +39,7 @@ from flask import (
 
 from .catalog import CatalogSnapshot, Channel
 from .config import Config
-from .guide import build_m3u, image_url, vod_scenes, vod_url
+from .guide import build_m3u, image_url, video_title, vod_scenes, vod_url
 from .schedule import Schedule
 from .stash import Scene
 from .streams import StreamError
@@ -369,7 +369,7 @@ def _vod_streams(
         result.append(
             {
                 "num": number,
-                "name": scene.title,
+                "name": video_title(scene),
                 "stream_type": "movie",
                 "stream_id": stream_id,
                 "stream_icon": image_url(config, base, "scene", scene.id),
@@ -396,7 +396,7 @@ def _vod_info(
     icon = image_url(config, base, "scene", scene.id)
     return {
         "info": {
-            "name": scene.title,
+            "name": video_title(scene),
             "plot": scene.details,
             "movie_image": icon,
             "genre": scene.studio_name,
@@ -411,7 +411,7 @@ def _vod_info(
         },
         "movie_data": {
             "stream_id": vod_id,
-            "name": scene.title,
+            "name": video_title(scene),
             "added": str(_epoch(scene.created_at or scene.date)),
             "category_id": _category_id(VOD_CATEGORY),
             "container_extension": scene.extension,

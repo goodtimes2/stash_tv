@@ -176,10 +176,20 @@ def vod_scenes(config: Config, snapshot: CatalogSnapshot) -> list[Scene]:
     return ordered[: config.max_vod_scenes]
 
 
+def video_title(scene: Scene) -> str:
+    """Readable VOD/series name: Studio - Title (release date)."""
+    title = scene.title.strip()
+    if title and scene.date:
+        title = f"{title} ({scene.date})"
+    elif not title and scene.date:
+        title = scene.date
+    if scene.studio_name and title:
+        return f"{scene.studio_name} - {title}"
+    return title or scene.studio_name or f"Scene {scene.id}"
+
+
 def _vod_title(scene: Scene) -> str:
-    if scene.group_names:
-        return f"{scene.group_names[0]} - {scene.title}"
-    return scene.title
+    return video_title(scene)
 
 
 def _description(scene: Scene) -> str:
