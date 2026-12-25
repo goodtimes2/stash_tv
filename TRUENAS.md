@@ -75,6 +75,11 @@ exactly `IP_SMASH`, use the SSH `docker compose` route instead.
 - `SERIES_MAX_SESSIONS=2` caps concurrent episode remuxes. Each one briefly
   uses disk at roughly the size of the episode, then is cleaned up after 30
   minutes without playback.
+- `TALENTS_GENDER=f` adds a **Talents** series per female performer. Episodes
+  are ordered youngest-first by the performer's age when each scene was
+  released, using Stash birthdates. `m` is male-only, `both` adds
+  Female/Male/Other subcategories as in-player filters, and `off` hides the
+  category. `TALENTS_MIN_SCENES=2` skips one-scene performers.
 - `MAX_STREAMS=1` is the safe default on a small NAS. Raise only if the CPU can
   handle more than one 720p transcode.
 - Catch-up and on-demand playback use the original Stash files, not a
@@ -129,13 +134,13 @@ Then change the compose `image:` to `ip-smash:latest` (or use the SSH
 
 ## Updating
 
-The GitHub Action publishes `latest`, version tags such as `0.3.2`, and
+The GitHub Action publishes `latest`, version tags such as `0.4.0`, and
 `sha-<commit>`. To update on TrueNAS:
 
 - Apps UI: open the app, change the image tag if desired, and redeploy.
 - SSH: `sudo docker compose pull && sudo docker compose up -d`.
 
-Pin a version tag (for example `ghcr.io/goodtimes2/stash_tv:0.3.2`) if you do
+Pin a version tag (for example `ghcr.io/goodtimes2/stash_tv:0.4.0`) if you do
 not want automatic `latest` updates.
 
 ## Quick troubleshooting

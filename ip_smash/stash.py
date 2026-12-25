@@ -46,6 +46,8 @@ query IPSmashLocalScenes($page: Int!, $perPage: Int!) {
       performers {
         id
         name
+        gender
+        birthdate
       }
       tags {
         id
@@ -74,6 +76,14 @@ query IPSmashTotalScenes {
 """
 
 
+@dataclass(frozen=True)
+class Performer:
+    id: str
+    name: str
+    gender: str = ""
+    birthdate: str = ""
+
+
 @dataclass
 class Scene:
     id: str
@@ -88,6 +98,7 @@ class Scene:
     group_names: tuple[str, ...] = ()
     group_indexes: dict[str, int] = field(default_factory=dict)
     performers: tuple[str, ...] = ()
+    performer_refs: tuple[Performer, ...] = ()
     tags: tuple[str, ...] = ()
     duration: float = 1800.0
     file_path: str = ""
@@ -279,6 +290,26 @@ def _parse_scene(raw: dict[str, Any]) -> Scene:
     if not title:
         title = f"Scene {raw.get('id')}"
 
+    performer_refs: list[Performer] = []
+    seen_performers: set[str] = set()
+    for raw_performer in raw.get("performers") or []:
+        performer_id = str(raw_performer.get("id") or "")
+        name = _clean(raw_performer.get("name"))
+        if not performer_id and not name:
+            continue
+        key = performer_id or name.lower()
+        if key in seen_performers:
+            continue
+        seen_performers.add(key)
+        performer_refs.append(
+            Performer(
+                id=performer_id,
+                name=name or f"Performer {performer_id}",
+                gender=str(raw_performer.get("gender") or "").upper(),
+                birthdate=str(raw_performer.get("birthdate") or ""),
+            )
+        )
+
     return Scene(
         id=str(raw.get("id") or ""),
         title=title,
@@ -292,11 +323,8 @@ def _parse_scene(raw: dict[str, Any]) -> Scene:
         group_ids=tuple(group_id for group_id, _ in groups),
         group_names=tuple(group_name for _, group_name in groups),
         group_indexes=group_indexes,
-        performers=tuple(
-            name
-            for name in (_clean(p.get("name")) for p in raw.get("performers") or [])
-            if name
-        ),
+        performers=tuple(p.name for p in performer_refs),
+        performer_refs=tuple(performer_refs),
         tags=tuple(
             name
             for name in (_clean(t.get("name")) for t in raw.get("tags") or [])

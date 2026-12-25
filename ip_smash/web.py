@@ -447,6 +447,8 @@ def _status_payload(
             "catchup_minutes": config.catchup_minutes,
             "series_start_offset": config.series_start_offset,
             "series_max_sessions": config.series_max_sessions,
+            "talents_gender": config.talents_gender,
+            "talents_min_scenes": config.talents_min_scenes,
             "stream_idle_seconds": config.stream_idle_seconds,
         },
     }

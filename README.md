@@ -165,6 +165,32 @@ This does not change the live channels or the `On demand` entries; it is an
 additional Xtream series view. Stash groups, when present, still appear under
 **Shows**.
 
+### Talent series
+
+Every performer becomes a series under **Categories → Talents**:
+
+- Episodes are that performer's scenes from the loaded library.
+- Episodes are ordered **youngest-first** by the performer's age when each
+  scene was released. The age comes from Stash birthdates; scenes without a
+  usable date fall back to their own chronology at the end.
+- Episodes use the performer's Stash image as the series cover and are
+  seekable/start at `SERIES_START_OFFSET`, exactly like studio episodes.
+- `TALENTS_GENDER` selects the view:
+  - `f` — female performers (`FEMALE` + `TRANSGENDER_FEMALE`).
+  - `m` — male performers (`MALE` + `TRANSGENDER_MALE`).
+  - `both` — everyone, split into **Talents - Female**, **Talents - Male**
+    and **Talents - Other** categories in addition to **Talents**.
+  - `off` — hide Talents.
+- `TALENTS_MIN_SCENES` (default `2`) skips performers with only one scene in
+  the loaded window.
+
+The gender filter uses Stash's performer `gender` metadata. Performers with
+gender unset only appear in `both` (under **Talents - Other**).
+
+Xtream itself has no per-series filter API — clients only see categories.
+The split Talents categories are the standard-IPTV way to filter inside the
+player; TiviMate's Series search and favorites also work on top of them.
+
 ## TrueNAS
 
 Runs on **TrueNAS SCALE 24.10+** (Docker/Compose), not on CORE or the older
@@ -259,6 +285,8 @@ playlist, guide and channel list. The plugin never proxies media, and Stash's
 | `CATCHUP_MINUTES` | `60` | Xtream catch-up window; `0` disables catch-up. |
 | `SERIES_START_OFFSET` | `0` | Start every Xtream series episode this many seconds in; `90` skips the first 1:30. |
 | `SERIES_MAX_SESSIONS` | `2` | How many series episodes may remux at once. |
+| `TALENTS_GENDER` | `both` | Talents series: `f`, `m`, `both` (split categories), or `off`. |
+| `TALENTS_MIN_SCENES` | `2` | Minimum scenes for a performer to get a Talents series. |
 | `ICON_DEBUG` | `0` | Log every channel/image request at INFO; use temporarily when logos are not loading. |
 
 The EPG is generated from the cached catalog, so a library refresh can shift

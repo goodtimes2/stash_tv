@@ -7,7 +7,7 @@ import secrets
 from dataclasses import dataclass
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-VERSION = "0.3.2"
+VERSION = "0.4.0"
 
 
 def _bool(name: str, default: bool) -> bool:
@@ -62,6 +62,8 @@ class Config:
     catchup_minutes: int
     series_start_offset: int
     series_max_sessions: int
+    talents_gender: str
+    talents_min_scenes: int
     icon_debug: bool
     hls_time: int
     hls_list_size: int
@@ -108,6 +110,10 @@ class Config:
         if not stash_url:
             stash_url = "http://localhost:9999"
 
+        talents_gender = os.getenv("TALENTS_GENDER", "both").strip().lower()
+        if talents_gender not in {"f", "m", "both", "off"}:
+            talents_gender = "both"
+
         return cls(
             version=VERSION,
             stash_url=stash_url,
@@ -140,6 +146,8 @@ class Config:
             catchup_minutes=_int("CATCHUP_MINUTES", 60, 0, 1440),
             series_start_offset=_int("SERIES_START_OFFSET", 0, 0, 3600),
             series_max_sessions=_int("SERIES_MAX_SESSIONS", 2, 1, 8),
+            talents_gender=talents_gender,
+            talents_min_scenes=_int("TALENTS_MIN_SCENES", 2, 1, 1000),
             icon_debug=_bool("ICON_DEBUG", False),
             hls_time=_int("HLS_TIME", 4, 1, 10),
             hls_list_size=_int("HLS_LIST_SIZE", 24, 6, 600),

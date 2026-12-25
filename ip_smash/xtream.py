@@ -22,7 +22,7 @@ import hashlib
 import hmac
 import time
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import Any
 from urllib.parse import urlparse
 
@@ -41,7 +41,7 @@ from .catalog import CatalogSnapshot, Channel
 from .config import Config
 from .guide import build_m3u, image_url, video_title, vod_scenes, vod_url
 from .schedule import Schedule
-from .stash import Scene
+from .stash import Performer, Scene
 from .streams import StreamError
 
 bp = Blueprint("xtream", __name__)
@@ -49,6 +49,18 @@ bp = Blueprint("xtream", __name__)
 VOD_CATEGORY = "On demand"
 SERIES_CATEGORY = "Shows"
 STUDIO_SERIES_CATEGORY = "Studios"
+TALENT_SERIES_CATEGORY = "Talents"
+TALENT_FEMALE_CATEGORY = "Talents - Female"
+TALENT_MALE_CATEGORY = "Talents - Male"
+TALENT_OTHER_CATEGORY = "Talents - Other"
+TALENT_CATEGORY_ORDER = (
+    TALENT_SERIES_CATEGORY,
+    TALENT_FEMALE_CATEGORY,
+    TALENT_MALE_CATEGORY,
+    TALENT_OTHER_CATEGORY,
+)
+FEMALE_GENDERS = frozenset({"FEMALE", "TRANSGENDER_FEMALE"})
+MALE_GENDERS = frozenset({"MALE", "TRANSGENDER_MALE"})
 
 
 # ---------------------------------------------------------------- auth/context
@@ -185,10 +197,12 @@ class SeriesEntry:
     name: str
     scenes: list[Scene]
     kind: str
-    category: str
+    categories: tuple[str, ...]
+    cover_kind: str = "scene"
+    cover_id: str = ""
 
 
-def _series_map(snapshot: CatalogSnapshot) -> dict[int, SeriesEntry]:
+def _series_map(config: Config, snapshot: CatalogSnapshot) -> dict[int, SeriesEntry]:
     used: set[int] = set()
     result: dict[int, SeriesEntry] = {}
 
@@ -220,7 +234,9 @@ def _series_map(snapshot: CatalogSnapshot) -> dict[int, SeriesEntry]:
             name=names[group_id],
             scenes=scenes,
             kind="group",
-            category=SERIES_CATEGORY,
+            categories=(SERIES_CATEGORY,),
+            cover_kind="scene",
+            cover_id=scenes[0].id if scenes else "",
         )
 
     # Every live studio channel also becomes a series. This is the "pick a
@@ -235,14 +251,134 @@ def _series_map(snapshot: CatalogSnapshot) -> dict[int, SeriesEntry]:
             name=channel.name,
             scenes=channel.scenes,
             kind="studio",
-            category=STUDIO_SERIES_CATEGORY,
+            categories=(STUDIO_SERIES_CATEGORY,),
+            cover_kind=channel.logo_kind,
+            cover_id=channel.logo_id,
         )
+
+    _add_talent_series(config, snapshot, result, used)
     return result
 
 
-def _episode_map(snapshot: CatalogSnapshot) -> dict[int, Scene]:
+def _add_talent_series(
+    config: Config,
+    snapshot: CatalogSnapshot,
+    result: dict[int, SeriesEntry],
+    used: set[int],
+) -> None:
+    if config.talents_gender == "off":
+        return
+
+    buckets: dict[str, list[Scene]] = {}
+    performers: dict[str, Performer] = {}
+    for scene in snapshot.scenes:
+        seen: set[str] = set()
+        for performer in scene.performer_refs:
+            if not performer.id or performer.id in seen:
+                continue
+            seen.add(performer.id)
+            if not _gender_matches(performer.gender, config.talents_gender):
+                continue
+            buckets.setdefault(performer.id, []).append(scene)
+            performers.setdefault(performer.id, performer)
+
+    for performer_id in sorted(
+        buckets, key=lambda pid: performers[pid].name.lower()
+    ):
+        bucket = buckets[performer_id]
+        if len(bucket) < config.talents_min_scenes:
+            continue
+        performer = performers[performer_id]
+        scenes = _talent_scenes(
+            bucket, performer.birthdate, config.max_scenes_per_channel
+        )
+        series_id = _unique_id("series", f"talent:{performer_id}", used)
+        result[series_id] = SeriesEntry(
+            id=series_id,
+            source_id=performer_id,
+            name=performer.name,
+            scenes=scenes,
+            kind="talent",
+            categories=_talent_categories(
+                performer.gender, config.talents_gender
+            ),
+            cover_kind="performer",
+            cover_id=performer_id,
+        )
+
+
+def _gender_matches(gender: str, wanted: str) -> bool:
+    if wanted == "both":
+        return True
+    gender = (gender or "").upper()
+    if wanted == "f":
+        return gender in FEMALE_GENDERS
+    if wanted == "m":
+        return gender in MALE_GENDERS
+    return False
+
+
+def _talent_categories(gender: str, wanted: str) -> tuple[str, ...]:
+    if wanted != "both":
+        return (TALENT_SERIES_CATEGORY,)
+    gender = (gender or "").upper()
+    if gender in FEMALE_GENDERS:
+        split = TALENT_FEMALE_CATEGORY
+    elif gender in MALE_GENDERS:
+        split = TALENT_MALE_CATEGORY
+    else:
+        split = TALENT_OTHER_CATEGORY
+    return (TALENT_SERIES_CATEGORY, split)
+
+
+def _talent_scenes(
+    bucket: list[Scene], birthdate: str, limit: int
+) -> list[Scene]:
+    # Keep the newest episodes when a performer exceeds the cap, then show
+    # them youngest-first using her age when each scene was released. If Stash
+    # has no birthdate/date, fall back to the scene's own chronology.
+    recent = sorted(
+        bucket,
+        key=lambda scene: (
+            scene.date or scene.created_at,
+            _scene_id_key(scene.id),
+        ),
+        reverse=True,
+    )[:limit]
+    recent.sort(key=lambda scene: _talent_age_key(scene, birthdate))
+    return recent
+
+
+def _talent_age_key(scene: Scene, birthdate: str) -> tuple:
+    age = _age_at(birthdate, scene.date or scene.created_at)
+    if age is not None:
+        return (0, age, scene.date or scene.created_at, _scene_id_key(scene.id))
+    return (1, 0, scene.date or scene.created_at, _scene_id_key(scene.id))
+
+
+def _age_at(birthdate: str, value: str) -> int | None:
+    born = _parse_date(birthdate)
+    when = _parse_date(value)
+    if not born or not when:
+        return None
+    return when.year - born.year - (
+        (when.month, when.day) < (born.month, born.day)
+    )
+
+
+def _parse_date(value: str) -> date | None:
+    raw = str(value or "").strip()[:10]
+    if not raw:
+        return None
+    try:
+        return date.fromisoformat(raw)
+    except ValueError:
+        return None
+
+
+def _episode_map(config: Config, snapshot: CatalogSnapshot) -> dict[int, Scene]:
     scenes: dict[str, Scene] = {}
-    for series in _series_map(snapshot).values():
+    for series in _series_map(config, snapshot).values():
         for scene in series.scenes:
             scenes.setdefault(scene.id, scene)
     used: set[int] = set()
@@ -421,27 +557,27 @@ def _vod_info(
     }
 
 
-def _series_categories(snapshot: CatalogSnapshot) -> list[dict[str, Any]]:
-    series = _series_map(snapshot)
+def _series_categories(
+    config: Config, snapshot: CatalogSnapshot
+) -> list[dict[str, Any]]:
+    series = _series_map(config, snapshot)
     if not series:
         return []
     categories = []
-    if any(entry.kind == "group" for entry in series.values()):
-        categories.append(
-            {
-                "category_id": _category_id(SERIES_CATEGORY),
-                "category_name": SERIES_CATEGORY,
-                "parent_id": 0,
-            }
-        )
-    if any(entry.kind == "studio" for entry in series.values()):
-        categories.append(
-            {
-                "category_id": _category_id(STUDIO_SERIES_CATEGORY),
-                "category_name": STUDIO_SERIES_CATEGORY,
-                "parent_id": 0,
-            }
-        )
+    names = (
+        SERIES_CATEGORY,
+        STUDIO_SERIES_CATEGORY,
+        *TALENT_CATEGORY_ORDER,
+    )
+    for name in names:
+        if any(name in entry.categories for entry in series.values()):
+            categories.append(
+                {
+                    "category_id": _category_id(name),
+                    "category_name": name,
+                    "parent_id": 0,
+                }
+            )
     return categories
 
 
@@ -450,11 +586,27 @@ def _series_list(
 ) -> list[dict[str, Any]]:
     base = _base_url(config)
     result = []
-    for number, series in enumerate(_series_map(snapshot).values(), start=1):
-        if category_id and category_id != _category_id(series.category):
+    for number, series in enumerate(
+        _series_map(config, snapshot).values(), start=1
+    ):
+        if category_id and not any(
+            _category_id(name) == category_id for name in series.categories
+        ):
             continue
         first = series.scenes[0] if series.scenes else None
-        icon = image_url(config, base, "scene", first.id) if first else ""
+        icon = (
+            image_url(config, base, series.cover_kind, series.cover_id)
+            if series.cover_id
+            else ""
+        )
+        listed_category = next(
+            (
+                name
+                for name in series.categories
+                if _category_id(name) == category_id
+            ),
+            series.categories[0],
+        )
         result.append(
             {
                 "num": number,
@@ -462,8 +614,8 @@ def _series_list(
                 "series_id": series.id,
                 "cover": icon,
                 "cover_big": icon,
-                "plot": first.details if first else "",
-                "cast": ", ".join(first.performers) if first else "",
+                "plot": _series_plot(series),
+                "cast": _series_cast(series),
                 "director": "",
                 "genre": first.studio_name if first else "",
                 "releaseDate": first.date if first else "",
@@ -473,24 +625,48 @@ def _series_list(
                 "backdrop_path": [],
                 "youtube_trailer": "",
                 "episode_run_time": "",
-                "category_id": _category_id(series.category),
+                "category_id": _category_id(listed_category),
             }
         )
     return result
 
 
+def _series_plot(series: SeriesEntry) -> str:
+    if series.kind == "talent":
+        return f"{len(series.scenes)} scenes"
+    first = series.scenes[0] if series.scenes else None
+    return first.details if first else ""
+
+
+def _series_cast(series: SeriesEntry) -> str:
+    if series.kind == "talent":
+        return series.name
+    first = series.scenes[0] if series.scenes else None
+    return ", ".join(first.performers) if first else ""
+
+
+def _episode_title(series: SeriesEntry, scene: Scene) -> str:
+    if series.kind == "talent":
+        return video_title(scene)
+    return scene.title
+
+
 def _series_info(
     config: Config, snapshot: CatalogSnapshot, series_id: int
 ) -> dict[str, Any]:
-    series = _series_map(snapshot).get(series_id)
+    series = _series_map(config, snapshot).get(series_id)
     if not series:
         return {"seasons": [], "info": {}, "episodes": {}}
     base = _base_url(config)
     first = series.scenes[0] if series.scenes else None
-    icon = image_url(config, base, "scene", first.id) if first else ""
+    icon = (
+        image_url(config, base, series.cover_kind, series.cover_id)
+        if series.cover_id
+        else ""
+    )
     episode_ids = {
         scene.id: episode_id
-        for episode_id, scene in _episode_map(snapshot).items()
+        for episode_id, scene in _episode_map(config, snapshot).items()
     }
     episodes = []
     for number, scene in enumerate(series.scenes, start=1):
@@ -503,7 +679,7 @@ def _series_info(
             {
                 "id": str(episode_id),
                 "episode_num": number,
-                "title": scene.title,
+                "title": _episode_title(series, scene),
                 "container_extension": scene.extension,
                 "info": {
                     "plot": scene.details,
@@ -539,8 +715,8 @@ def _series_info(
             "name": series.name,
             "cover": icon,
             "cover_big": icon,
-            "plot": first.details if first else "",
-            "cast": ", ".join(first.performers) if first else "",
+            "plot": _series_plot(series),
+            "cast": _series_cast(series),
             "director": "",
             "genre": first.studio_name if first else "",
             "releaseDate": first.date if first else "",
@@ -550,7 +726,7 @@ def _series_info(
             "backdrop_path": [],
             "youtube_trailer": "",
             "episode_run_time": "",
-            "category_id": _category_id(series.category),
+            "category_id": _category_id(series.categories[0]),
         },
         "episodes": {"1": episodes},
     }
@@ -661,7 +837,7 @@ def player_api() -> Response:
             _vod_info(config, snapshot, _to_int(request.values.get("vod_id")))
         )
     if action == "get_series_categories":
-        return jsonify(_series_categories(snapshot))
+        return jsonify(_series_categories(config, snapshot))
     if action == "get_series":
         return jsonify(
             _series_list(
@@ -864,7 +1040,7 @@ def series_stream(
     if not episode_id.isdigit():
         abort(404)
     snapshot, _schedule = _state().guide()
-    scene = _episode_map(snapshot).get(int(episode_id))
+    scene = _episode_map(config, snapshot).get(int(episode_id))
     if not scene:
         abort(404)
     offset = _episode_offset(config, scene)

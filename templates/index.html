@@ -227,7 +227,11 @@
           these three values. Live channels use HLS; VOD and Stash shows appear as
           Xtream movies and series. Series → <strong>Studios</strong> gives each studio's scenes
           with next/previous controls and working fast-forward/rewind{% if config.series_start_offset %},
-          starting {{ config.series_start_offset }}s in{% endif %}. Programmes from the last
+          starting {{ config.series_start_offset }}s in{% endif %}.
+          {% if config.talents_gender != "off" %}Series → <strong>Talents</strong> gives each
+          performer's scenes, ordered youngest-first by their age when each scene was
+          released{% if config.talents_gender == "both" %}, with Female/Male categories
+          as in-app filters{% endif %}.{% endif %} Programmes from the last
           <strong>{{ config.catchup_minutes }} minutes</strong> are advertised as catch-up in the EPG
           and play directly from the original Stash file, so seeking/fast-forward works.</p>
       </section>
@@ -330,6 +334,7 @@
           <div class="setting"><span class="k">Catch-up</span><span class="v">{{ config.catchup_minutes }} min</span></div>
           <div class="setting"><span class="k">Series skip</span><span class="v">{{ config.series_start_offset }}s</span></div>
           <div class="setting"><span class="k">Series sessions</span><span class="v">{{ config.series_max_sessions }}</span></div>
+          <div class="setting"><span class="k">Talents</span><span class="v">{{ config.talents_gender }} · min {{ config.talents_min_scenes }} scenes</span></div>
           <div class="setting"><span class="k">Timezone</span><span class="v">{{ config.timezone }}</span></div>
           <div class="setting"><span class="k">Guide</span><span class="v">{{ config.epg_days }} days · cap {{ config.epg_max_programs_per_channel }}/channel</span></div>
           <div class="setting"><span class="k">Output</span><span class="v">{{ config.output_size[0] }}×{{ config.output_size[1] }} · {{ config.video_bitrate }}</span></div>
