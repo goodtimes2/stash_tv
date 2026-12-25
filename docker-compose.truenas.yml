@@ -40,6 +40,12 @@ services:
       # Talents series: f = female, m = male, both = all genders, off = hide.
       TALENTS_GENDER: "f"
       TALENTS_MIN_SCENES: "2"
+      # Talents list order: name or scenes (most scenes first).
+      TALENTS_SORT: "scenes"
+      # Per-tag series, newest scenes first. 0 hides the Tags category.
+      TAGS_SERIES: "1"
+      TAGS_MIN_SCENES: "2"
+      TAGS_SORT: "scenes"
       XTREAM_USERNAME: "ip_smash"
       XTREAM_PASSWORD: "CHANGE_ME"
       # Set to 1 while diagnosing missing channel logos, then back to 0.

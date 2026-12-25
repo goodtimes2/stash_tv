@@ -183,6 +183,9 @@ Every performer becomes a series under **Categories → Talents**:
   - `off` — hide Talents.
 - `TALENTS_MIN_SCENES` (default `2`) skips performers with only one scene in
   the loaded window.
+- `TALENTS_SORT` sets the Talents list order: `name` (default, alphabetical)
+  or `scenes` (most scenes first). Clients that sort internally may override
+  this — set their sort to provider/default order to see it.
 
 The gender filter uses Stash's performer `gender` metadata. Performers with
 gender unset only appear in `both` (under **Talents - Other**).
@@ -190,6 +193,26 @@ gender unset only appear in `both` (under **Talents - Other**).
 Xtream itself has no per-series filter API — clients only see categories.
 The split Talents categories are the standard-IPTV way to filter inside the
 player; TiviMate's Series search and favorites also work on top of them.
+`TALENTS_MIN_SCENES` is the server-side scene-count filter: raise it to keep
+only performers with more scenes.
+
+### Tag series
+
+Every Stash tag becomes a series under **Categories → Tags**:
+
+- Episodes are the newest scenes carrying that tag, capped at
+  `MAX_SCENES_PER_CHANNEL`.
+- Covers are the newest scene's screenshot; episode titles include studio and
+  release date.
+- `TAGS_SERIES=0` hides the category. `TAGS_MIN_SCENES` (default `2`) skips
+  tags that only appear on one scene.
+- `TAGS_SORT` sets the tag list order: `scenes` (default, most-used first) or
+  `name`.
+- Tag episodes are seekable and start at `SERIES_START_OFFSET` like every
+  other series episode.
+
+Tags come from the loaded scene window, so the tag list reflects the same
+`MAX_SCENES`/`MAX_SCENES_PER_CHANNEL` limits as the rest of the app.
 
 ## TrueNAS
 
@@ -287,6 +310,10 @@ playlist, guide and channel list. The plugin never proxies media, and Stash's
 | `SERIES_MAX_SESSIONS` | `2` | How many series episodes may remux at once. |
 | `TALENTS_GENDER` | `both` | Talents series: `f`, `m`, `both` (split categories), or `off`. |
 | `TALENTS_MIN_SCENES` | `2` | Minimum scenes for a performer to get a Talents series. |
+| `TALENTS_SORT` | `name` | Talents list order: `name` or `scenes` (most scenes first). |
+| `TAGS_SERIES` | `1` | Add one Xtream series per Stash tag. `0` hides Tags. |
+| `TAGS_MIN_SCENES` | `2` | Minimum scenes for a tag to get a Tags series. |
+| `TAGS_SORT` | `scenes` | Tags list order: `scenes` (most-used first) or `name`. |
 | `ICON_DEBUG` | `0` | Log every channel/image request at INFO; use temporarily when logos are not loading. |
 
 The EPG is generated from the cached catalog, so a library refresh can shift

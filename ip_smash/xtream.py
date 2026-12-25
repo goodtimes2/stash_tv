@@ -53,6 +53,7 @@ TALENT_SERIES_CATEGORY = "Talents"
 TALENT_FEMALE_CATEGORY = "Talents - Female"
 TALENT_MALE_CATEGORY = "Talents - Male"
 TALENT_OTHER_CATEGORY = "Talents - Other"
+TAG_SERIES_CATEGORY = "Tags"
 TALENT_CATEGORY_ORDER = (
     TALENT_SERIES_CATEGORY,
     TALENT_FEMALE_CATEGORY,
@@ -257,6 +258,7 @@ def _series_map(config: Config, snapshot: CatalogSnapshot) -> dict[int, SeriesEn
         )
 
     _add_talent_series(config, snapshot, result, used)
+    _add_tag_series(config, snapshot, result, used)
     return result
 
 
@@ -282,9 +284,13 @@ def _add_talent_series(
             buckets.setdefault(performer.id, []).append(scene)
             performers.setdefault(performer.id, performer)
 
-    for performer_id in sorted(
-        buckets, key=lambda pid: performers[pid].name.lower()
-    ):
+    def talent_order(performer_id: str) -> tuple:
+        performer = performers[performer_id]
+        if config.talents_sort == "scenes":
+            return (-len(buckets[performer_id]), performer.name.lower())
+        return (performer.name.lower(),)
+
+    for performer_id in sorted(buckets, key=talent_order):
         bucket = buckets[performer_id]
         if len(bucket) < config.talents_min_scenes:
             continue
@@ -305,6 +311,59 @@ def _add_talent_series(
             cover_kind="performer",
             cover_id=performer_id,
         )
+
+
+def _add_tag_series(
+    config: Config,
+    snapshot: CatalogSnapshot,
+    result: dict[int, SeriesEntry],
+    used: set[int],
+) -> None:
+    if not config.tags_series:
+        return
+
+    buckets: dict[str, list[Scene]] = {}
+    for scene in snapshot.scenes:
+        seen: set[str] = set()
+        for tag in scene.tags:
+            if not tag or tag in seen:
+                continue
+            seen.add(tag)
+            buckets.setdefault(tag, []).append(scene)
+
+    def tag_order(tag: str) -> tuple:
+        if config.tags_sort == "scenes":
+            return (-len(buckets[tag]), tag.lower())
+        return (tag.lower(),)
+
+    for tag in sorted(buckets, key=tag_order):
+        bucket = buckets[tag]
+        if len(bucket) < config.tags_min_scenes:
+            continue
+        scenes = _tag_scenes(bucket, config.max_scenes_per_channel)
+        series_id = _unique_id("series", f"tag:{tag}", used)
+        result[series_id] = SeriesEntry(
+            id=series_id,
+            source_id=tag,
+            name=tag,
+            scenes=scenes,
+            kind="tag",
+            categories=(TAG_SERIES_CATEGORY,),
+            cover_kind="scene",
+            cover_id=scenes[0].id if scenes else "",
+        )
+
+
+def _tag_scenes(bucket: list[Scene], limit: int) -> list[Scene]:
+    # Tags are collections, not filmographies: newest scenes first.
+    return sorted(
+        bucket,
+        key=lambda scene: (
+            scene.date or scene.created_at,
+            _scene_id_key(scene.id),
+        ),
+        reverse=True,
+    )[:limit]
 
 
 def _gender_matches(gender: str, wanted: str) -> bool:
@@ -568,6 +627,7 @@ def _series_categories(
         SERIES_CATEGORY,
         STUDIO_SERIES_CATEGORY,
         *TALENT_CATEGORY_ORDER,
+        TAG_SERIES_CATEGORY,
     )
     for name in names:
         if any(name in entry.categories for entry in series.values()):
@@ -632,7 +692,7 @@ def _series_list(
 
 
 def _series_plot(series: SeriesEntry) -> str:
-    if series.kind == "talent":
+    if series.kind in {"talent", "tag"}:
         return f"{len(series.scenes)} scenes"
     first = series.scenes[0] if series.scenes else None
     return first.details if first else ""
@@ -646,7 +706,7 @@ def _series_cast(series: SeriesEntry) -> str:
 
 
 def _episode_title(series: SeriesEntry, scene: Scene) -> str:
-    if series.kind == "talent":
+    if series.kind in {"talent", "tag"}:
         return video_title(scene)
     return scene.title
 

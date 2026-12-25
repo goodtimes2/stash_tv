@@ -7,7 +7,7 @@ import secrets
 from dataclasses import dataclass
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-VERSION = "0.4.0"
+VERSION = "0.5.0"
 
 
 def _bool(name: str, default: bool) -> bool:
@@ -64,6 +64,10 @@ class Config:
     series_max_sessions: int
     talents_gender: str
     talents_min_scenes: int
+    talents_sort: str
+    tags_series: bool
+    tags_min_scenes: int
+    tags_sort: str
     icon_debug: bool
     hls_time: int
     hls_list_size: int
@@ -114,6 +118,14 @@ class Config:
         if talents_gender not in {"f", "m", "both", "off"}:
             talents_gender = "both"
 
+        talents_sort = os.getenv("TALENTS_SORT", "name").strip().lower()
+        if talents_sort not in {"name", "scenes"}:
+            talents_sort = "name"
+
+        tags_sort = os.getenv("TAGS_SORT", "scenes").strip().lower()
+        if tags_sort not in {"name", "scenes"}:
+            tags_sort = "scenes"
+
         return cls(
             version=VERSION,
             stash_url=stash_url,
@@ -148,6 +160,10 @@ class Config:
             series_max_sessions=_int("SERIES_MAX_SESSIONS", 2, 1, 8),
             talents_gender=talents_gender,
             talents_min_scenes=_int("TALENTS_MIN_SCENES", 2, 1, 1000),
+            talents_sort=talents_sort,
+            tags_series=_bool("TAGS_SERIES", True),
+            tags_min_scenes=_int("TAGS_MIN_SCENES", 2, 1, 1000),
+            tags_sort=tags_sort,
             icon_debug=_bool("ICON_DEBUG", False),
             hls_time=_int("HLS_TIME", 4, 1, 10),
             hls_list_size=_int("HLS_LIST_SIZE", 24, 6, 600),

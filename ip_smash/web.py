@@ -449,6 +449,10 @@ def _status_payload(
             "series_max_sessions": config.series_max_sessions,
             "talents_gender": config.talents_gender,
             "talents_min_scenes": config.talents_min_scenes,
+            "talents_sort": config.talents_sort,
+            "tags_series": config.tags_series,
+            "tags_min_scenes": config.tags_min_scenes,
+            "tags_sort": config.tags_sort,
             "stream_idle_seconds": config.stream_idle_seconds,
         },
     }
