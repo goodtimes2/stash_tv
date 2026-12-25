@@ -183,9 +183,11 @@ Every performer becomes a series under **Categories → Talents**:
   - `off` — hide Talents.
 - `TALENTS_MIN_SCENES` (default `2`) skips performers with only one scene in
   the loaded window.
-- `TALENTS_SORT` sets the Talents list order: `name` (default, alphabetical)
-  or `scenes` (most scenes first). Clients that sort internally may override
-  this — set their sort to provider/default order to see it.
+- `TALENTS_SORT` sets the Talents list order: `name` (default, alphabetical),
+  `scenes` (most scenes first), or `age` (youngest performers first, using
+  Stash birthdates; performers without a birthdate sort last). Clients that
+  sort internally may override this — set their sort to provider/default
+  order to see it.
 
 The gender filter uses Stash's performer `gender` metadata. Performers with
 gender unset only appear in `both` (under **Talents - Other**).
@@ -310,7 +312,7 @@ playlist, guide and channel list. The plugin never proxies media, and Stash's
 | `SERIES_MAX_SESSIONS` | `2` | How many series episodes may remux at once. |
 | `TALENTS_GENDER` | `both` | Talents series: `f`, `m`, `both` (split categories), or `off`. |
 | `TALENTS_MIN_SCENES` | `2` | Minimum scenes for a performer to get a Talents series. |
-| `TALENTS_SORT` | `name` | Talents list order: `name` or `scenes` (most scenes first). |
+| `TALENTS_SORT` | `name` | Talents list order: `name`, `scenes`, or `age` (youngest first). |
 | `TAGS_SERIES` | `1` | Add one Xtream series per Stash tag. `0` hides Tags. |
 | `TAGS_MIN_SCENES` | `2` | Minimum scenes for a tag to get a Tags series. |
 | `TAGS_SORT` | `scenes` | Tags list order: `scenes` (most-used first) or `name`. |

@@ -40,8 +40,9 @@ services:
       # Talents series: f = female, m = male, both = all genders, off = hide.
       TALENTS_GENDER: "f"
       TALENTS_MIN_SCENES: "2"
-      # Talents list order: name or scenes (most scenes first).
-      TALENTS_SORT: "scenes"
+      # Talents list order: name, scenes (most scenes first), or age
+      # (youngest performers first).
+      TALENTS_SORT: "age"
       # Per-tag series, newest scenes first. 0 hides the Tags category.
       TAGS_SERIES: "1"
       TAGS_MIN_SCENES: "2"

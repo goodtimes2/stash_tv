@@ -7,7 +7,7 @@ import secrets
 from dataclasses import dataclass
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-VERSION = "0.5.0"
+VERSION = "0.5.1"
 
 
 def _bool(name: str, default: bool) -> bool:
@@ -119,7 +119,7 @@ class Config:
             talents_gender = "both"
 
         talents_sort = os.getenv("TALENTS_SORT", "name").strip().lower()
-        if talents_sort not in {"name", "scenes"}:
+        if talents_sort not in {"name", "scenes", "age"}:
             talents_sort = "name"
 
         tags_sort = os.getenv("TAGS_SORT", "scenes").strip().lower()

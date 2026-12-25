@@ -80,8 +80,9 @@ exactly `IP_SMASH`, use the SSH `docker compose` route instead.
   released, using Stash birthdates. `m` is male-only, `both` adds
   Female/Male/Other subcategories as in-player filters, and `off` hides the
   category. `TALENTS_MIN_SCENES=2` skips one-scene performers.
-  `TALENTS_SORT=scenes` puts the performers with the most scenes first
-  (`name` is alphabetical).
+  `TALENTS_SORT` chooses the list order: `scenes` (most scenes first), `age`
+  (youngest performers first, using Stash birthdates), or `name`
+  (alphabetical).
 - `TAGS_SERIES=1` adds a **Tags** series per Stash tag, newest scenes first.
   `TAGS_MIN_SCENES=2` skips one-scene tags; `TAGS_SORT=scenes` puts the
   most-used tags first (`name` is alphabetical). Set `TAGS_SERIES=0` to hide
@@ -140,13 +141,13 @@ Then change the compose `image:` to `ip-smash:latest` (or use the SSH
 
 ## Updating
 
-The GitHub Action publishes `latest`, version tags such as `0.5.0`, and
+The GitHub Action publishes `latest`, version tags such as `0.5.1`, and
 `sha-<commit>`. To update on TrueNAS:
 
 - Apps UI: open the app, change the image tag if desired, and redeploy.
 - SSH: `sudo docker compose pull && sudo docker compose up -d`.
 
-Pin a version tag (for example `ghcr.io/goodtimes2/stash_tv:0.5.0`) if you do
+Pin a version tag (for example `ghcr.io/goodtimes2/stash_tv:0.5.1`) if you do
 not want automatic `latest` updates.
 
 ## Quick troubleshooting

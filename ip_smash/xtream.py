@@ -286,9 +286,15 @@ def _add_talent_series(
 
     def talent_order(performer_id: str) -> tuple:
         performer = performers[performer_id]
+        name = performer.name.lower()
         if config.talents_sort == "scenes":
-            return (-len(buckets[performer_id]), performer.name.lower())
-        return (performer.name.lower(),)
+            return (0, -len(buckets[performer_id]), name)
+        if config.talents_sort == "age":
+            age = _current_age(performer.birthdate)
+            if age is None:
+                return (1, 0, name)
+            return (0, age, name)
+        return (0, 0, name)
 
     for performer_id in sorted(buckets, key=talent_order):
         bucket = buckets[performer_id]
@@ -422,6 +428,16 @@ def _age_at(birthdate: str, value: str) -> int | None:
         return None
     return when.year - born.year - (
         (when.month, when.day) < (born.month, born.day)
+    )
+
+
+def _current_age(birthdate: str) -> int | None:
+    born = _parse_date(birthdate)
+    if not born:
+        return None
+    today = date.today()
+    return today.year - born.year - (
+        (today.month, today.day) < (born.month, born.day)
     )
 
 

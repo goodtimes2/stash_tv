@@ -4,7 +4,7 @@ description: >-
   plugin adds an IP_SMASH page and nav link inside Stash; the IPTV server
   itself runs in the IP_SMASH Docker container (M3U/EPG/HLS need a real HTTP
   endpoint, which a Stash UI plugin cannot provide).
-version: 0.5.0
+version: 0.5.1
 ui:
   javascript:
     - ip_smash.js
