@@ -152,7 +152,14 @@ In Xtream mode, every studio is also exposed as a **series**:
 - Use the player's **next/previous episode** controls to skip to another video
   in the same studio without waiting for the live channel's schedule.
 - `SERIES_START_OFFSET=90` starts every episode **1:30 in**; `0` starts at the
-  beginning. The episode stream is a `-c copy` remux, not a transcode.
+  beginning.
+- Episodes are remuxed to a seekable HLS playlist with `-c copy` (no
+  re-encode), so fast-forward/rewind work. ffmpeg runs ahead of playback and
+  the playlist becomes a complete VOD within seconds; timestamps start at the
+  intro offset.
+- `SERIES_MAX_SESSIONS` (default `2`) caps concurrent episode remuxes. A
+  finished remux is deleted after 30 minutes without requests, so a short
+  binge briefly uses disk at roughly the size of one or two episodes.
 
 This does not change the live channels or the `On demand` entries; it is an
 additional Xtream series view. Stash groups, when present, still appear under
@@ -251,6 +258,7 @@ playlist, guide and channel list. The plugin never proxies media, and Stash's
 | `STREAM_IDLE_SECONDS` | `60` | Stop a channel's ffmpeg processes after this long without a player request. |
 | `CATCHUP_MINUTES` | `60` | Xtream catch-up window; `0` disables catch-up. |
 | `SERIES_START_OFFSET` | `0` | Start every Xtream series episode this many seconds in; `90` skips the first 1:30. |
+| `SERIES_MAX_SESSIONS` | `2` | How many series episodes may remux at once. |
 | `ICON_DEBUG` | `0` | Log every channel/image request at INFO; use temporarily when logos are not loading. |
 
 The EPG is generated from the cached catalog, so a library refresh can shift

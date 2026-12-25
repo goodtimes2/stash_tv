@@ -6,8 +6,6 @@ import gzip
 import hmac
 import logging
 import os
-import signal
-import subprocess
 import threading
 import time
 from datetime import datetime, timezone
@@ -19,10 +17,11 @@ from flask import (
     Response,
     abort,
     jsonify,
+    redirect,
     render_template,
     request,
     send_file,
-    stream_with_context,
+    url_for,
 )
 
 from .catalog import Catalog, CatalogSnapshot
@@ -35,6 +34,7 @@ from .guide import (
     playlist_url,
 )
 from .schedule import Schedule
+from .series import SeriesError, SeriesManager
 from .streams import StreamError, StreamManager
 from .xtream import bp as xtream_bp
 
@@ -54,6 +54,7 @@ class AppState:
         self._snapshot = CatalogSnapshot()
         self._schedule = Schedule(config, self._snapshot)
         self.streams = StreamManager(config, self.catalog, self._schedule)
+        self.series = SeriesManager(config)
         self._epg_cache_key: tuple = ()
         self._epg_cache_body = b""
 
@@ -88,6 +89,7 @@ class AppState:
 
     def shutdown(self) -> None:
         self.streams.shutdown()
+        self.series.shutdown()
 
 
 def create_app(config: Config | None = None) -> Flask:
@@ -217,7 +219,43 @@ def create_app(config: Config | None = None) -> Flask:
         offset = max(0, min(offset, 3600))
         if offset <= 0:
             return _proxy_scene(state, scene_id)
-        return _remux_scene(state, scene_id, offset)
+        try:
+            session = state.series.get_episode(scene_id, offset)
+        except SeriesError as exc:
+            # Fall back to the original file (seekable, but from the start)
+            # rather than failing the episode outright.
+            log.warning("series remux failed for %s: %s", scene_id, exc)
+            return _proxy_scene(state, scene_id)
+        return redirect(
+            url_for(
+                "series_file",
+                token=token,
+                session_id=session.id,
+                filename="index.m3u8",
+            ),
+            code=302,
+        )
+
+    @app.get("/iptv/<token>/series/<session_id>/<filename>")
+    @_token_required(config)
+    def series_file(token: str, session_id: str, filename: str) -> Response:
+        if filename.endswith(".m3u8"):
+            session = state.series.get_session(session_id)
+            if not session:
+                abort(404)
+            try:
+                body = state.series.playlist_for(session)
+            except SeriesError:
+                abort(404)
+            response = Response(body, mimetype="application/vnd.apple.mpegurl")
+            response.headers["Cache-Control"] = "no-store"
+            return response
+        path = state.series.segment_path(session_id, filename)
+        if not path:
+            abort(404)
+        response = send_file(path, mimetype="video/mp2t", conditional=True)
+        response.headers["Cache-Control"] = "public, max-age=3600"
+        return response
 
     @app.get("/iptv/<token>/img/<kind>/<object_id>")
     @_token_required(config)
@@ -274,77 +312,6 @@ def create_app(config: Config | None = None) -> Flask:
         return Response("Not found\n", status=404, mimetype="text/plain")
 
     return app
-
-
-def _remux_scene(state: AppState, scene_id: str, offset: int) -> Response:
-    """Start a series episode at an offset without re-encoding."""
-    client = state.catalog.client
-    command = [
-        "ffmpeg",
-        "-hide_banner",
-        "-loglevel",
-        "warning",
-        "-nostdin",
-        "-re",
-    ]
-    if client.api_key:
-        command.extend(["-headers", f"ApiKey: {client.api_key}\r\n"])
-    command.extend(
-        [
-            "-ss",
-            str(offset),
-            "-i",
-            f"{client.url}/scene/{scene_id}/stream",
-            "-map",
-            "0:v:0",
-            "-map",
-            "0:a:0?",
-            "-c",
-            "copy",
-            "-mpegts_flags",
-            "+resend_headers",
-            "-f",
-            "mpegts",
-            "pipe:1",
-        ]
-    )
-    if request.method == "HEAD":
-        return Response(status=200, mimetype="video/mp2t")
-
-    log.info("series episode %s starting at %ss", scene_id, offset)
-    process = subprocess.Popen(
-        command,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.DEVNULL,
-        start_new_session=True,
-    )
-
-    def generate():
-        try:
-            assert process.stdout is not None
-            while True:
-                chunk = process.stdout.read(256 * 1024)
-                if not chunk:
-                    break
-                yield chunk
-        finally:
-            if process.poll() is None:
-                try:
-                    os.killpg(os.getpgid(process.pid), signal.SIGTERM)
-                except (ProcessLookupError, PermissionError):
-                    process.terminate()
-            try:
-                process.stdout.close()  # type: ignore[union-attr]
-            except Exception:
-                pass
-            try:
-                process.wait(timeout=3)
-            except subprocess.TimeoutExpired:
-                process.kill()
-
-    response = Response(stream_with_context(generate()), mimetype="video/mp2t")
-    response.headers["Cache-Control"] = "no-store"
-    return response
 
 
 def _proxy_scene(state: AppState, scene_id: str) -> Response:
@@ -466,6 +433,7 @@ def _status_payload(
             "username": config.xtream_username,
         },
         "streams": state.streams.status(),
+        "series_sessions": state.series.status(),
         "settings": {
             "channel_modes": list(config.channel_modes),
             "include_all": config.include_all,
@@ -478,6 +446,7 @@ def _status_payload(
             "max_streams": config.max_streams,
             "catchup_minutes": config.catchup_minutes,
             "series_start_offset": config.series_start_offset,
+            "series_max_sessions": config.series_max_sessions,
             "stream_idle_seconds": config.stream_idle_seconds,
         },
     }
