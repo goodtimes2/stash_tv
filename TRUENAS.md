@@ -95,6 +95,11 @@ exactly `IP_SMASH`, use the SSH `docker compose` route instead.
   the On-demand list can be filtered by tag in the player. A movie can appear
   in several tag categories; `VOD_TAG_MIN_SCENES=2` skips tiny ones.
   `VOD_TAG_CATEGORIES=0` hides them.
+- `VOD_SORT=age` orders Movies by the youngest performer's age at scene time
+  (within the `MAX_VOD_SCENES` window); `recent` is the default.
+  `TAGS_EPISODE_SORT=age` applies the same rule inside tag series. Scenes with
+  several performers prefer the youngest one matching `TALENTS_GENDER`, then
+  fall back to any performer. Scenes without a birthdate/date sort last.
 - `MAX_STREAMS=1` is the safe default on a small NAS. Raise only if the CPU can
   handle more than one 720p transcode.
 - Catch-up and on-demand playback use the original Stash files, not a
@@ -149,13 +154,13 @@ Then change the compose `image:` to `ip-smash:latest` (or use the SSH
 
 ## Updating
 
-The GitHub Action publishes `latest`, version tags such as `0.6.0`, and
+The GitHub Action publishes `latest`, version tags such as `0.6.1`, and
 `sha-<commit>`. To update on TrueNAS:
 
 - Apps UI: open the app, change the image tag if desired, and redeploy.
 - SSH: `sudo docker compose pull && sudo docker compose up -d`.
 
-Pin a version tag (for example `ghcr.io/goodtimes2/stash_tv:0.6.0`) if you do
+Pin a version tag (for example `ghcr.io/goodtimes2/stash_tv:0.6.1`) if you do
 not want automatic `latest` updates.
 
 ## Quick troubleshooting

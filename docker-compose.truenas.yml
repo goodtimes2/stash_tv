@@ -51,9 +51,13 @@ services:
       TAGS_SERIES: "1"
       TAGS_MIN_SCENES: "2"
       TAGS_SORT: "scenes"
+      # Scenes inside a tag: recent or age (youngest performer first).
+      TAGS_EPISODE_SORT: "age"
       # Movies: one category per tag ("Tags - <tag>") for tag filtering.
       VOD_TAG_CATEGORIES: "1"
       VOD_TAG_MIN_SCENES: "2"
+      # Movie order: recent or age (youngest performer at scene time first).
+      VOD_SORT: "age"
       XTREAM_USERNAME: "ip_smash"
       XTREAM_PASSWORD: "CHANGE_ME"
       # Set to 1 while diagnosing missing channel logos, then back to 0.

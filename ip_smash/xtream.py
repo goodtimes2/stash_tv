@@ -185,11 +185,11 @@ def _live_map(snapshot: CatalogSnapshot) -> dict[int, Channel]:
 
 
 def _vod_map(config: Config, snapshot: CatalogSnapshot) -> dict[int, Scene]:
+    scenes = vod_scenes(config, snapshot)
+    if config.vod_sort == "age":
+        scenes = sorted(scenes, key=lambda scene: _scene_age_key(config, scene))
     used: set[int] = set()
-    return {
-        _unique_id("vod", scene.id, used): scene
-        for scene in vod_scenes(config, snapshot)
-    }
+    return {_unique_id("vod", scene.id, used): scene for scene in scenes}
 
 
 @dataclass
@@ -347,7 +347,7 @@ def _add_tag_series(
         bucket = buckets[tag]
         if len(bucket) < config.tags_min_scenes:
             continue
-        scenes = _tag_scenes(bucket, config.max_scenes_per_channel)
+        scenes = _tag_scenes(config, bucket)
         series_id = _unique_id("series", f"tag:{tag}", used)
         result[series_id] = SeriesEntry(
             id=series_id,
@@ -361,16 +361,20 @@ def _add_tag_series(
         )
 
 
-def _tag_scenes(bucket: list[Scene], limit: int) -> list[Scene]:
-    # Tags are collections, not filmographies: newest scenes first.
-    return sorted(
+def _tag_scenes(config: Config, bucket: list[Scene]) -> list[Scene]:
+    # Keep the newest scenes in the cap, then optionally order them by the
+    # youngest performer's age at the scene.
+    scenes = sorted(
         bucket,
         key=lambda scene: (
             scene.date or scene.created_at,
             _scene_id_key(scene.id),
         ),
         reverse=True,
-    )[:limit]
+    )[: config.max_scenes_per_channel]
+    if config.tags_episode_sort == "age":
+        scenes.sort(key=lambda scene: _scene_age_key(config, scene))
+    return scenes
 
 
 def _gender_matches(gender: str, wanted: str) -> bool:
@@ -440,6 +444,37 @@ def _current_age(birthdate: str) -> int | None:
     return today.year - born.year - (
         (today.month, today.day) < (born.month, born.day)
     )
+
+
+def _scene_age_key(config: Config, scene: Scene) -> tuple:
+    """Sort key for a scene's youngest performer matching the talent view.
+
+    A scene can have several performers, so there is no single age. Prefer
+    performers matching TALENTS_GENDER, then any performer, and use the
+    youngest known age at the scene's release date. Scenes without a usable
+    birthdate/date sort after the known ones.
+    """
+    when = scene.date or scene.created_at
+    preferred: list[int] = []
+    fallback: list[int] = []
+    for performer in scene.performer_refs:
+        age = _age_at(performer.birthdate, when)
+        if age is None:
+            continue
+        fallback.append(age)
+        gender = (performer.gender or "").upper()
+        if config.talents_gender == "f":
+            if gender in FEMALE_GENDERS:
+                preferred.append(age)
+        elif config.talents_gender == "m":
+            if gender in MALE_GENDERS:
+                preferred.append(age)
+        else:
+            preferred.append(age)
+    ages = preferred or fallback
+    if ages:
+        return (0, min(ages), when, _scene_id_key(scene.id))
+    return (1, 0, when, _scene_id_key(scene.id))
 
 
 def _parse_date(value: str) -> date | None:

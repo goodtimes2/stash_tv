@@ -7,7 +7,7 @@ import secrets
 from dataclasses import dataclass
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-VERSION = "0.6.0"
+VERSION = "0.6.1"
 
 
 def _bool(name: str, default: bool) -> bool:
@@ -55,6 +55,7 @@ class Config:
     max_vod_scenes: int
     vod_tag_categories: bool
     vod_tag_min_scenes: int
+    vod_sort: str
     epg_days: int
     epg_past_hours: int
     epg_max_programs_per_channel: int
@@ -72,6 +73,7 @@ class Config:
     tags_series: bool
     tags_min_scenes: int
     tags_sort: str
+    tags_episode_sort: str
     icon_debug: bool
     hls_time: int
     hls_list_size: int
@@ -130,6 +132,14 @@ class Config:
         if tags_sort not in {"name", "scenes"}:
             tags_sort = "scenes"
 
+        tags_episode_sort = os.getenv("TAGS_EPISODE_SORT", "recent").strip().lower()
+        if tags_episode_sort not in {"recent", "age"}:
+            tags_episode_sort = "recent"
+
+        vod_sort = os.getenv("VOD_SORT", "recent").strip().lower()
+        if vod_sort not in {"recent", "age"}:
+            vod_sort = "recent"
+
         series_transcode = os.getenv("SERIES_TRANSCODE", "auto").strip().lower()
         if series_transcode not in {"auto", "always", "never"}:
             series_transcode = "auto"
@@ -157,6 +167,7 @@ class Config:
             max_vod_scenes=_int("MAX_VOD_SCENES", 250, 0, 5000),
             vod_tag_categories=_bool("VOD_TAG_CATEGORIES", True),
             vod_tag_min_scenes=_int("VOD_TAG_MIN_SCENES", 2, 1, 1000),
+            vod_sort=vod_sort,
             epg_days=_int("EPG_DAYS", 7, 1, 30),
             epg_past_hours=_int("EPG_PAST_HOURS", 6, 0, 168),
             epg_max_programs_per_channel=_int(
@@ -176,6 +187,7 @@ class Config:
             tags_series=_bool("TAGS_SERIES", True),
             tags_min_scenes=_int("TAGS_MIN_SCENES", 2, 1, 1000),
             tags_sort=tags_sort,
+            tags_episode_sort=tags_episode_sort,
             icon_debug=_bool("ICON_DEBUG", False),
             hls_time=_int("HLS_TIME", 4, 1, 10),
             hls_list_size=_int("HLS_LIST_SIZE", 24, 6, 600),

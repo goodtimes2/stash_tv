@@ -210,6 +210,8 @@ Every Stash tag becomes a series under **Categories → Tags**:
   tags that only appear on one scene.
 - `TAGS_SORT` sets the tag list order: `scenes` (default, most-used first) or
   `name`.
+- `TAGS_EPISODE_SORT` sets the order inside a tag: `recent` (default, newest
+  first) or `age` (youngest performer at scene time first).
 - Tag episodes are seekable and start at `SERIES_START_OFFSET` like every
   other series episode.
 
@@ -226,8 +228,15 @@ filter mechanism):
   tag. A movie can appear in several tag categories.
 - `VOD_TAG_CATEGORIES=0` hides the tag categories; `VOD_TAG_MIN_SCENES`
   (default `2`) skips tags with fewer movies.
+- `VOD_SORT` orders all Movies lists: `recent` (default, newest created) or
+  `age` (youngest performer at scene time first).
 - This uses the same `MAX_VOD_SCENES` window as On demand. It is an Xtream
   feature; the M3U playlist still lists On demand only.
+
+A scene can have several performers, so its age sort uses the **youngest
+performer matching `TALENTS_GENDER`** (female for `f`, male for `m`, anyone
+for `both`); if none match, any performer is used. Scenes with no usable
+birthdate/date sort last. `TAGS_EPISODE_SORT=age` uses the same rule.
 
 ### Series and On-demand compatibility
 
@@ -355,8 +364,10 @@ playlist, guide and channel list. The plugin never proxies media, and Stash's
 | `TAGS_SERIES` | `1` | Add one Xtream series per Stash tag. `0` hides Tags. |
 | `TAGS_MIN_SCENES` | `2` | Minimum scenes for a tag to get a Tags series. |
 | `TAGS_SORT` | `scenes` | Tags list order: `scenes` (most-used first) or `name`. |
+| `TAGS_EPISODE_SORT` | `recent` | Scenes inside a tag: `recent` or `age` (youngest first). |
 | `VOD_TAG_CATEGORIES` | `1` | Add a Movies category per tag (`Tags - <tag>`) for tag filtering. |
 | `VOD_TAG_MIN_SCENES` | `2` | Minimum movies in the VOD window for a tag category. |
+| `VOD_SORT` | `recent` | Movies order: `recent` or `age` (youngest first). |
 | `ICON_DEBUG` | `0` | Log every channel/image request at INFO; use temporarily when logos are not loading. |
 
 The EPG is generated from the cached catalog, so a library refresh can shift

@@ -497,9 +497,11 @@ def _status_payload(
             "talents_sort": config.talents_sort,
             "vod_tag_categories": config.vod_tag_categories,
             "vod_tag_min_scenes": config.vod_tag_min_scenes,
+            "vod_sort": config.vod_sort,
             "tags_series": config.tags_series,
             "tags_min_scenes": config.tags_min_scenes,
             "tags_sort": config.tags_sort,
+            "tags_episode_sort": config.tags_episode_sort,
             "stream_idle_seconds": config.stream_idle_seconds,
         },
     }
