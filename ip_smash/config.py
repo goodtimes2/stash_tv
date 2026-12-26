@@ -7,7 +7,7 @@ import secrets
 from dataclasses import dataclass
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-VERSION = "0.6.5"
+VERSION = "0.7.0"
 
 
 def _bool(name: str, default: bool) -> bool:
@@ -55,6 +55,10 @@ class Config:
     max_vod_scenes: int
     vod_tag_categories: bool
     vod_tag_min_scenes: int
+    vod_studio_categories: bool
+    vod_studio_min_scenes: int
+    vod_talent_categories: bool
+    vod_talent_min_scenes: int
     vod_sort: str
     vod_transcode: str
     epg_days: int
@@ -178,6 +182,10 @@ class Config:
             max_vod_scenes=_int("MAX_VOD_SCENES", 250, 0, 5000),
             vod_tag_categories=_bool("VOD_TAG_CATEGORIES", True),
             vod_tag_min_scenes=_int("VOD_TAG_MIN_SCENES", 2, 1, 1000),
+            vod_studio_categories=_bool("VOD_STUDIO_CATEGORIES", True),
+            vod_studio_min_scenes=_int("VOD_STUDIO_MIN_SCENES", 1, 1, 1000),
+            vod_talent_categories=_bool("VOD_TALENT_CATEGORIES", True),
+            vod_talent_min_scenes=_int("VOD_TALENT_MIN_SCENES", 2, 1, 1000),
             vod_sort=vod_sort,
             vod_transcode=vod_transcode,
             epg_days=_int("EPG_DAYS", 7, 1, 30),

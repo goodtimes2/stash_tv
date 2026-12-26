@@ -341,7 +341,7 @@
           <div class="setting"><span class="k">Series format</span><span class="v">{{ config.series_transcode }} · max {{ config.series_max_height }}p</span></div>
           <div class="setting"><span class="k">Talents</span><span class="v">{{ config.talents_gender }} · min {{ config.talents_min_scenes }} · {{ config.talents_sort }}</span></div>
           <div class="setting"><span class="k">Tags</span><span class="v">{{ 'on' if config.tags_series else 'off' }} · min {{ config.tags_min_scenes }} · {{ config.tags_sort }} · episodes {{ config.tags_episode_sort }}</span></div>
-          <div class="setting"><span class="k">Movie tags</span><span class="v">{{ 'on' if config.vod_tag_categories else 'off' }} · min {{ config.vod_tag_min_scenes }} · {{ config.vod_sort }}</span></div>
+          <div class="setting"><span class="k">Movie filters</span><span class="v">studios {{ 'on' if config.vod_studio_categories else 'off' }} · talents {{ 'on' if config.vod_talent_categories else 'off' }} min {{ config.vod_talent_min_scenes }} · tags {{ 'on' if config.vod_tag_categories else 'off' }} min {{ config.vod_tag_min_scenes }} · {{ config.vod_sort }}</span></div>
           <div class="setting"><span class="k">Movies format</span><span class="v">{{ config.vod_transcode }}</span></div>
           <div class="setting"><span class="k">Timezone</span><span class="v">{{ config.timezone }}</span></div>
           <div class="setting"><span class="k">Guide</span><span class="v">{{ config.epg_days }} days · cap {{ config.epg_max_programs_per_channel }}/channel</span></div>

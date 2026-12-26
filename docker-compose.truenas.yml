@@ -58,7 +58,11 @@ services:
       TAGS_SORT: "scenes"
       # Scenes inside a tag: recent or age (youngest performer first).
       TAGS_EPISODE_SORT: "age"
-      # Movies: one category per tag ("Tags - <tag>") for tag filtering.
+      # Movies: category filters by studio, talent and tag.
+      VOD_STUDIO_CATEGORIES: "1"
+      VOD_STUDIO_MIN_SCENES: "1"
+      VOD_TALENT_CATEGORIES: "1"
+      VOD_TALENT_MIN_SCENES: "2"
       VOD_TAG_CATEGORIES: "1"
       VOD_TAG_MIN_SCENES: "2"
       # Movie order: recent or age (youngest performer at scene time first).

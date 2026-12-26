@@ -608,6 +608,19 @@ def _live_streams(
     return result
 
 
+VOD_STUDIO_PREFIX = "Studios - "
+VOD_TALENT_PREFIX = "Talents - "
+
+
+@dataclass(frozen=True)
+class VodCategorySpec:
+    category_id: str
+    name: str
+    kind: str
+    value: str
+    count: int
+
+
 def _vod_tag_label(tag: str) -> str:
     return f"{VOD_TAG_PREFIX}{tag}"
 
@@ -630,15 +643,80 @@ def _vod_tag_counts(
     )
 
 
-def _vod_tag_for_category(
-    config: Config, snapshot: CatalogSnapshot, category_id: str
-) -> str:
-    if not config.vod_tag_categories:
-        return ""
-    for tag, _count in _vod_tag_counts(config, snapshot):
-        if _category_id(_vod_tag_label(tag)) == category_id:
-            return tag
-    return ""
+def _vod_category_specs(
+    config: Config, snapshot: CatalogSnapshot
+) -> list[VodCategorySpec]:
+    scenes = vod_scenes(config, snapshot)
+    specs: list[VodCategorySpec] = []
+
+    if config.vod_studio_categories:
+        counts: dict[str, int] = {}
+        names: dict[str, str] = {}
+        for scene in scenes:
+            key = scene.studio_id or ""
+            counts[key] = counts.get(key, 0) + 1
+            names.setdefault(key, scene.studio_name or "Unsorted")
+        for key, count in sorted(
+            counts.items(), key=lambda item: (-item[1], names[item[0]].lower())
+        ):
+            if count < config.vod_studio_min_scenes:
+                continue
+            name = f"{VOD_STUDIO_PREFIX}{names[key]}"
+            specs.append(
+                VodCategorySpec(
+                    category_id=_category_id(f"{name}:{key}"),
+                    name=name,
+                    kind="studio",
+                    value=key,
+                    count=count,
+                )
+            )
+
+    if config.vod_talent_categories and config.talents_gender != "off":
+        counts = {}
+        names = {}
+        for scene in scenes:
+            seen: set[str] = set()
+            for performer in scene.performer_refs:
+                if not performer.id or performer.id in seen:
+                    continue
+                seen.add(performer.id)
+                if not _gender_matches(
+                    performer.gender, config.talents_gender
+                ):
+                    continue
+                counts[performer.id] = counts.get(performer.id, 0) + 1
+                names.setdefault(performer.id, performer.name)
+        for performer_id, count in sorted(
+            counts.items(),
+            key=lambda item: (-item[1], names[item[0]].lower()),
+        ):
+            if count < config.vod_talent_min_scenes:
+                continue
+            name = f"{VOD_TALENT_PREFIX}{names[performer_id]}"
+            specs.append(
+                VodCategorySpec(
+                    category_id=_category_id(f"{name}:{performer_id}"),
+                    name=name,
+                    kind="talent",
+                    value=performer_id,
+                    count=count,
+                )
+            )
+
+    if config.vod_tag_categories:
+        for tag, count in _vod_tag_counts(config, snapshot):
+            name = _vod_tag_label(tag)
+            specs.append(
+                VodCategorySpec(
+                    category_id=_category_id(name),
+                    name=name,
+                    kind="tag",
+                    value=tag,
+                    count=count,
+                )
+            )
+    return specs
 
 
 def _vod_categories(config: Config, snapshot: CatalogSnapshot) -> list[dict[str, Any]]:
@@ -651,15 +729,14 @@ def _vod_categories(config: Config, snapshot: CatalogSnapshot) -> list[dict[str,
             "parent_id": 0,
         }
     ]
-    if config.vod_tag_categories:
-        for tag, _count in _vod_tag_counts(config, snapshot):
-            categories.append(
-                {
-                    "category_id": _category_id(_vod_tag_label(tag)),
-                    "category_name": _vod_tag_label(tag),
-                    "parent_id": 0,
-                }
-            )
+    for spec in _vod_category_specs(config, snapshot):
+        categories.append(
+            {
+                "category_id": spec.category_id,
+                "category_name": spec.name,
+                "parent_id": 0,
+            }
+        )
     return categories
 
 
@@ -669,16 +746,31 @@ def _vod_streams(
     if not config.vod_scenes:
         return []
     category_id = category_id or _category_id(VOD_CATEGORY)
-    tag = ""
+    spec: VodCategorySpec | None = None
     if category_id != _category_id(VOD_CATEGORY):
-        tag = _vod_tag_for_category(config, snapshot, category_id)
-        if not tag:
+        spec = next(
+            (
+                item
+                for item in _vod_category_specs(config, snapshot)
+                if item.category_id == category_id
+            ),
+            None,
+        )
+        if not spec:
             return []
     base = _base_url(config)
     result = []
     for stream_id, scene in _vod_map(config, snapshot).items():
-        if tag and tag not in scene.tags:
-            continue
+        if spec:
+            if spec.kind == "studio" and scene.studio_id != spec.value:
+                continue
+            if spec.kind == "talent" and not any(
+                performer.id == spec.value
+                for performer in scene.performer_refs
+            ):
+                continue
+            if spec.kind == "tag" and spec.value not in scene.tags:
+                continue
         result.append(
             {
                 "num": len(result) + 1,
