@@ -378,6 +378,7 @@ playlist, guide and channel list. The plugin never proxies media, and Stash's
 | `STREAM_IDLE_SECONDS` | `60` | Stop a channel's ffmpeg processes after this long without a player request. |
 | `CATCHUP_MINUTES` | `60` | Xtream catch-up window; `0` disables catch-up. |
 | `SERIES_START_OFFSET` | `0` | Start every Xtream series episode this many seconds in; `90` skips the first 1:30. |
+| `SERIES_START_SEGMENTS` | `6` | Segments buffered before the series playlist is served; large enough to avoid a 1-segment HLS stub. |
 | `SERIES_MAX_SESSIONS` | `2` | How many series episodes may remux/transcode at once. |
 | `SERIES_IDLE_SECONDS` | `180` | Stop a running series/VOD job after this long without a playlist/segment request. |
 | `SERIES_TRANSCODE` | `auto` | `auto`, `always`, or `never` series episode compatibility transcode. |

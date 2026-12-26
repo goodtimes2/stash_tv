@@ -258,7 +258,9 @@ class SeriesManager:
                         "ffmpeg stopped before the first segment: "
                         + _tail(log_path)
                     )
-                if _playlist_ready(session.playlist_path):
+                if _playlist_ready(
+                    session.playlist_path, self.config.series_start_segments
+                ):
                     threading.Thread(
                         target=self._finish,
                         args=(session,),
@@ -508,18 +510,19 @@ def _double_bitrate(value: str) -> str:
     return f"{number}{match.group(2)}"
 
 
-def _playlist_ready(path: Path) -> bool:
+def _playlist_ready(path: Path, min_segments: int = 1) -> bool:
     try:
         text = path.read_text(encoding="utf-8")
     except OSError:
         return False
-    if "#EXTINF" not in text:
+    needed = max(1, min_segments)
+    segments = [
+        line for line in text.splitlines() if line and not line.startswith("#")
+    ]
+    if len(segments) < needed:
         return False
     directory = path.parent
-    for line in text.splitlines():
-        if line and not line.startswith("#") and (directory / line).is_file():
-            return True
-    return False
+    return all((directory / name).is_file() for name in segments[:needed])
 
 
 def _kill(process: subprocess.Popen) -> None:

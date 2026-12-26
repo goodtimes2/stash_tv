@@ -7,7 +7,7 @@ import secrets
 from dataclasses import dataclass
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-VERSION = "0.7.0"
+VERSION = "0.7.1"
 
 
 def _bool(name: str, default: bool) -> bool:
@@ -69,6 +69,7 @@ class Config:
     max_streams: int
     catchup_minutes: int
     series_start_offset: int
+    series_start_segments: int
     series_max_sessions: int
     series_idle_seconds: int
     series_transcode: str
@@ -198,6 +199,7 @@ class Config:
             max_streams=_int("MAX_STREAMS", 2, 1, 12),
             catchup_minutes=_int("CATCHUP_MINUTES", 60, 0, 1440),
             series_start_offset=_int("SERIES_START_OFFSET", 0, 0, 3600),
+            series_start_segments=_int("SERIES_START_SEGMENTS", 6, 1, 30),
             series_max_sessions=_int("SERIES_MAX_SESSIONS", 2, 1, 8),
             series_idle_seconds=_int("SERIES_IDLE_SECONDS", 180, 15, 7200),
             series_transcode=series_transcode,

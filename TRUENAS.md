@@ -69,9 +69,10 @@ exactly `IP_SMASH`, use the SSH `docker compose` route instead.
   short, typeable password if you like.
 - `CATCHUP_MINUTES=60` advertises and serves catch-up for the last hour.
 - `SERIES_START_OFFSET=90` starts every Xtream series episode 1:30 in. Series
-  → Studios in TiviMate gives each studio's scenes with next/previous and
-  working fast-forward/rewind: the episode is a copy remux into a temporary
-  HLS playlist, not a transcode.
+  → Studios in TiviMate gives each studio's scenes with next/previous; the
+  episode is a copy remux into a temporary HLS playlist, not a transcode.
+- `SERIES_START_SEGMENTS=6` waits for a small buffer of segments before the
+  series playlist is served, so players do not receive a one-segment stub.
 - `SERIES_MAX_SESSIONS=1` caps concurrent episode jobs. Copy jobs are cheap;
   4K transcodes are not, so one at a time is safest on a small NAS.
 - `SERIES_IDLE_SECONDS=120` stops a running series/VOD job after two minutes
@@ -164,13 +165,13 @@ Then change the compose `image:` to `ip-smash:latest` (or use the SSH
 
 ## Updating
 
-The GitHub Action publishes `latest`, version tags such as `0.7.0`, and
+The GitHub Action publishes `latest`, version tags such as `0.7.1`, and
 `sha-<commit>`. To update on TrueNAS:
 
 - Apps UI: open the app, change the image tag if desired, and redeploy.
 - SSH: `sudo docker compose pull && sudo docker compose up -d`.
 
-Pin a version tag (for example `ghcr.io/goodtimes2/stash_tv:0.7.0`) if you do
+Pin a version tag (for example `ghcr.io/goodtimes2/stash_tv:0.7.1`) if you do
 not want automatic `latest` updates.
 
 ## Quick troubleshooting

@@ -527,6 +527,7 @@ def _status_payload(
             "max_streams": config.max_streams,
             "catchup_minutes": config.catchup_minutes,
             "series_start_offset": config.series_start_offset,
+            "series_start_segments": config.series_start_segments,
             "series_max_sessions": config.series_max_sessions,
             "series_idle_seconds": config.series_idle_seconds,
             "series_transcode": config.series_transcode,

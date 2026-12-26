@@ -335,7 +335,7 @@
           <div class="setting"><span class="k">Max channels</span><span class="v">{{ config.max_channels }}</span></div>
           <div class="setting"><span class="k">Active transcodes</span><span class="v">{{ config.max_streams }}</span></div>
           <div class="setting"><span class="k">Catch-up</span><span class="v">{{ config.catchup_minutes }} min</span></div>
-          <div class="setting"><span class="k">Series skip</span><span class="v">{{ config.series_start_offset }}s</span></div>
+          <div class="setting"><span class="k">Series skip</span><span class="v">{{ config.series_start_offset }}s · {{ config.series_start_segments }} seg buffer</span></div>
           <div class="setting"><span class="k">Series sessions</span><span class="v">{{ config.series_max_sessions }}</span></div>
           <div class="setting"><span class="k">Series idle</span><span class="v">{{ config.series_idle_seconds }}s</span></div>
           <div class="setting"><span class="k">Series format</span><span class="v">{{ config.series_transcode }} · max {{ config.series_max_height }}p</span></div>
