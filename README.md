@@ -229,7 +229,9 @@ categories (the standard IPTV filter mechanism):
   performer. The same `TALENTS_GENDER` filter applies (`f`, `m`, `both`,
   `off`).
 - **Movies → Tags - <tag>** contains titles carrying that tag.
-- A movie appears in every matching category.
+- A movie appears in every matching category. The full `get_vod_streams`
+  response lists all of them in `category_ids`, so clients that build the
+  category list from that response (e.g. Chipper) see the filters.
 - `VOD_STUDIO_CATEGORIES`, `VOD_TALENT_CATEGORIES` and `VOD_TAG_CATEGORIES`
   toggle each family. The `*_MIN_SCENES` settings skip tiny categories;
   defaults are studio `1`, talent `2`, tag `2`.

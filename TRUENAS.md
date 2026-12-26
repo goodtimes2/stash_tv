@@ -165,13 +165,13 @@ Then change the compose `image:` to `ip-smash:latest` (or use the SSH
 
 ## Updating
 
-The GitHub Action publishes `latest`, version tags such as `0.7.1`, and
+The GitHub Action publishes `latest`, version tags such as `0.7.2`, and
 `sha-<commit>`. To update on TrueNAS:
 
 - Apps UI: open the app, change the image tag if desired, and redeploy.
 - SSH: `sudo docker compose pull && sudo docker compose up -d`.
 
-Pin a version tag (for example `ghcr.io/goodtimes2/stash_tv:0.7.1`) if you do
+Pin a version tag (for example `ghcr.io/goodtimes2/stash_tv:0.7.2`) if you do
 not want automatic `latest` updates.
 
 ## Quick troubleshooting

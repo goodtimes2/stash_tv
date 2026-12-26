@@ -719,6 +719,47 @@ def _vod_category_specs(
     return specs
 
 
+def _vod_category_index(
+    config: Config, snapshot: CatalogSnapshot
+) -> dict[str, Any]:
+    specs = _vod_category_specs(config, snapshot)
+    return {
+        "on_demand": _category_id(VOD_CATEGORY),
+        "specs": specs,
+        "studio": {
+            spec.value: spec.category_id
+            for spec in specs
+            if spec.kind == "studio"
+        },
+        "talent": {
+            spec.value: spec.category_id
+            for spec in specs
+            if spec.kind == "talent"
+        },
+        "tag": {
+            spec.value: spec.category_id
+            for spec in specs
+            if spec.kind == "tag"
+        },
+    }
+
+
+def _vod_category_ids(scene: Scene, index: dict[str, Any]) -> list[str]:
+    ids = [index["on_demand"]]
+    studio = index["studio"].get(scene.studio_id)
+    if studio:
+        ids.append(studio)
+    for performer in scene.performer_refs:
+        talent = index["talent"].get(performer.id)
+        if talent and talent not in ids:
+            ids.append(talent)
+    for tag in scene.tags:
+        tag_id = index["tag"].get(tag)
+        if tag_id and tag_id not in ids:
+            ids.append(tag_id)
+    return ids
+
+
 def _vod_categories(config: Config, snapshot: CatalogSnapshot) -> list[dict[str, Any]]:
     if not config.vod_scenes or not vod_scenes(config, snapshot):
         return []
@@ -745,13 +786,15 @@ def _vod_streams(
 ) -> list[dict[str, Any]]:
     if not config.vod_scenes:
         return []
-    category_id = category_id or _category_id(VOD_CATEGORY)
+    index = _vod_category_index(config, snapshot)
+    on_demand = index["on_demand"]
+    category_id = category_id or on_demand
     spec: VodCategorySpec | None = None
-    if category_id != _category_id(VOD_CATEGORY):
+    if category_id != on_demand:
         spec = next(
             (
                 item
-                for item in _vod_category_specs(config, snapshot)
+                for item in index["specs"]
                 if item.category_id == category_id
             ),
             None,
@@ -783,6 +826,7 @@ def _vod_streams(
                 "added": str(_epoch(scene.created_at or scene.date)),
                 "is_adult": "0",
                 "category_id": category_id,
+                "category_ids": _vod_category_ids(scene, index),
                 "container_extension": _vod_extension(config, scene),
                 "custom_sid": "",
                 "direct_source": "",
@@ -799,6 +843,7 @@ def _vod_info(
         return {}
     base = _base_url(config)
     icon = image_url(config, base, "scene", scene.id)
+    index = _vod_category_index(config, snapshot)
     return {
         "info": {
             "name": video_title(scene),
@@ -819,6 +864,7 @@ def _vod_info(
             "name": video_title(scene),
             "added": str(_epoch(scene.created_at or scene.date)),
             "category_id": _category_id(VOD_CATEGORY),
+            "category_ids": _vod_category_ids(scene, index),
             "container_extension": _vod_extension(config, scene),
             "custom_sid": "",
             "direct_source": "",
