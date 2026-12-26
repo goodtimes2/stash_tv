@@ -41,6 +41,7 @@ from .catalog import CatalogSnapshot, Channel
 from .config import Config
 from .guide import build_m3u, image_url, video_title, vod_scenes, vod_url
 from .schedule import Schedule
+from .series import needs_transcode
 from .stash import Performer, Scene
 from .streams import StreamError
 
@@ -507,6 +508,16 @@ def _episode_offset(config: Config, scene: Scene) -> int:
     return min(config.series_start_offset, upper)
 
 
+def _episode_extension(config: Config, scene: Scene, offset: int) -> str:
+    if offset > 0 or needs_transcode(config, scene):
+        return "m3u8"
+    return scene.extension
+
+
+def _vod_extension(config: Config, scene: Scene) -> str:
+    return "m3u8" if needs_transcode(config, scene) else scene.extension
+
+
 def _scene_id_key(value: str) -> tuple[int, str]:
     try:
         return int(value), value
@@ -674,7 +685,7 @@ def _vod_streams(
                 "added": str(_epoch(scene.created_at or scene.date)),
                 "is_adult": "0",
                 "category_id": category_id,
-                "container_extension": scene.extension,
+                "container_extension": _vod_extension(config, scene),
                 "custom_sid": "",
                 "direct_source": "",
             }
@@ -710,7 +721,7 @@ def _vod_info(
             "name": video_title(scene),
             "added": str(_epoch(scene.created_at or scene.date)),
             "category_id": _category_id(VOD_CATEGORY),
-            "container_extension": scene.extension,
+            "container_extension": _vod_extension(config, scene),
             "custom_sid": "",
             "direct_source": "",
         },
@@ -841,7 +852,9 @@ def _series_info(
                 "id": str(episode_id),
                 "episode_num": number,
                 "title": _episode_title(series, scene),
-                "container_extension": scene.extension,
+                "container_extension": _episode_extension(
+                    config, scene, offset
+                ),
                 "info": {
                     "plot": scene.details,
                     "duration_secs": int(effective_duration),
@@ -1188,7 +1201,13 @@ def movie_stream(
     if not scene:
         abort(404)
     return redirect(
-        vod_url(config, _base_url(config), scene.id, scene.extension), code=302
+        vod_url(
+            config,
+            _base_url(config),
+            scene.id,
+            _vod_extension(config, scene),
+        ),
+        code=302,
     )
 
 
@@ -1205,19 +1224,20 @@ def series_stream(
     if not scene:
         abort(404)
     offset = _episode_offset(config, scene)
-    if offset > 0:
+    extension = _episode_extension(config, scene, offset)
+    if offset > 0 or needs_transcode(config, scene):
         return redirect(
             url_for(
                 "start_scene",
                 token=config.token,
                 scene_id=scene.id,
-                extension=scene.extension,
+                extension=extension,
                 offset=offset,
             ),
             code=302,
         )
     return redirect(
-        vod_url(config, _base_url(config), scene.id, scene.extension), code=302
+        vod_url(config, _base_url(config), scene.id, extension), code=302
     )
 
 
@@ -1290,7 +1310,7 @@ def _catchup_redirect(
             config,
             _base_url(config),
             program.scene.id,
-            program.scene.extension,
+            _vod_extension(config, program.scene),
         ),
         code=302,
     )

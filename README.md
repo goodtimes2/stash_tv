@@ -266,6 +266,12 @@ and its temp files are removed. Without this, a 4K transcode that the player
 abandoned would keep using CPU until it finished. Completed jobs are still
 kept for 30 minutes so a paused player can resume.
 
+Series episodes and On-demand titles that are served as HLS advertise
+`container_extension = m3u8`, so players choose their HLS path instead of
+expecting an MP4. Compatible direct MP4 titles keep their original extension.
+Refresh the Xtream source after this change so the client sees the new
+extensions.
+
 If a device still cannot play 1080p, set `SERIES_MAX_HEIGHT=720`.
 
 ## TrueNAS
