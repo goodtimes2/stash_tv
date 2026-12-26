@@ -7,7 +7,7 @@ import secrets
 from dataclasses import dataclass
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-VERSION = "0.6.1"
+VERSION = "0.6.2"
 
 
 def _bool(name: str, default: bool) -> bool:
@@ -65,6 +65,7 @@ class Config:
     catchup_minutes: int
     series_start_offset: int
     series_max_sessions: int
+    series_idle_seconds: int
     series_transcode: str
     series_max_height: int
     talents_gender: str
@@ -144,13 +145,18 @@ class Config:
         if series_transcode not in {"auto", "always", "never"}:
             series_transcode = "auto"
 
+        public_url = os.getenv("PUBLIC_URL", "").strip().rstrip("/")
+        if public_url and not public_url.startswith(("http://", "https://")):
+            # A bare host:port breaks generated movie/logo URLs.
+            public_url = f"http://{public_url}"
+
         return cls(
             version=VERSION,
             stash_url=stash_url,
             stash_api_key=os.getenv("STASH_API_KEY", "").strip(),
             port=_int("PORT", 8090, 1, 65535),
             token=token,
-            public_url=os.getenv("PUBLIC_URL", "").strip().rstrip("/"),
+            public_url=public_url,
             xtream_enabled=_bool("XTREAM_ENABLED", True),
             xtream_username=os.getenv("XTREAM_USERNAME", "ip_smash").strip()
             or "ip_smash",
@@ -179,6 +185,7 @@ class Config:
             catchup_minutes=_int("CATCHUP_MINUTES", 60, 0, 1440),
             series_start_offset=_int("SERIES_START_OFFSET", 0, 0, 3600),
             series_max_sessions=_int("SERIES_MAX_SESSIONS", 2, 1, 8),
+            series_idle_seconds=_int("SERIES_IDLE_SECONDS", 180, 15, 7200),
             series_transcode=series_transcode,
             series_max_height=_int("SERIES_MAX_HEIGHT", 1080, 360, 2160),
             talents_gender=talents_gender,

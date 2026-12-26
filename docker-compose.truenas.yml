@@ -38,6 +38,9 @@ services:
       # Episodes remux/transcode to seekable HLS. One at a time is safest on
       # a small NAS; copy jobs are cheap, 4K transcodes are not.
       SERIES_MAX_SESSIONS: "1"
+      # Stop abandoned series/VOD jobs after this many seconds without a
+      # playlist or segment request.
+      SERIES_IDLE_SECONDS: "120"
       # auto = copy compatible H.264/AAC, transcode 4K/other codecs.
       SERIES_TRANSCODE: "auto"
       SERIES_MAX_HEIGHT: "1080"

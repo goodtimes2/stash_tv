@@ -35,8 +35,10 @@ log = logging.getLogger(__name__)
 # Finished remuxes are kept briefly so a paused player can resume or seek
 # without another ffmpeg run.
 SERIES_KEEP_SECONDS = 1800
-# A remux that somehow never finishes must not hold a slot forever.
-SERIES_RUN_LIMIT_SECONDS = 900
+# Safety net for a job that is still being watched but never finishes. This
+# is deliberately long: a slow 4K transcode can legitimately outlast a short
+# episode. Idle jobs are stopped much sooner by SERIES_IDLE_SECONDS.
+SERIES_RUN_LIMIT_SECONDS = 4 * 3600
 
 
 class SeriesError(RuntimeError):
@@ -315,7 +317,11 @@ class SeriesManager:
             with self._lock:
                 for key, session in list(self._sessions.items()):
                     if session.running:
-                        if now - session.started_at > SERIES_RUN_LIMIT_SECONDS:
+                        idle = now - session.last_access
+                        if idle > self.config.series_idle_seconds:
+                            self._sessions.pop(key, None)
+                            expired.append(session)
+                        elif now - session.started_at > SERIES_RUN_LIMIT_SECONDS:
                             self._sessions.pop(key, None)
                             expired.append(session)
                         continue

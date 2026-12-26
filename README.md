@@ -260,6 +260,12 @@ series episodes. They use CPU like a live channel and are capped by
 `SERIES_MAX_SESSIONS`. Live channels always transcode regardless of this
 setting.
 
+Abandoned jobs are stopped: if no playlist or segment has been requested for
+`SERIES_IDLE_SECONDS` (default `180`), the running ffmpeg process is killed
+and its temp files are removed. Without this, a 4K transcode that the player
+abandoned would keep using CPU until it finished. Completed jobs are still
+kept for 30 minutes so a paused player can resume.
+
 If a device still cannot play 1080p, set `SERIES_MAX_HEIGHT=720`.
 
 ## TrueNAS
@@ -356,6 +362,7 @@ playlist, guide and channel list. The plugin never proxies media, and Stash's
 | `CATCHUP_MINUTES` | `60` | Xtream catch-up window; `0` disables catch-up. |
 | `SERIES_START_OFFSET` | `0` | Start every Xtream series episode this many seconds in; `90` skips the first 1:30. |
 | `SERIES_MAX_SESSIONS` | `2` | How many series episodes may remux/transcode at once. |
+| `SERIES_IDLE_SECONDS` | `180` | Stop a running series/VOD job after this long without a playlist/segment request. |
 | `SERIES_TRANSCODE` | `auto` | `auto`, `always`, or `never` series/On-demand compatibility transcode. |
 | `SERIES_MAX_HEIGHT` | `1080` | Maximum copied height; taller sources transcode down to this. |
 | `TALENTS_GENDER` | `both` | Talents series: `f`, `m`, `both` (split categories), or `off`. |

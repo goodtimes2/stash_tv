@@ -196,7 +196,7 @@
             stats
               ? h(Badge, { bg: "secondary" }, stats.groups + " shows")
               : null,
-            h(Badge, { bg: "secondary" }, "v0.6.1")
+            h(Badge, { bg: "secondary" }, "v0.6.2")
           )
         ),
         h(

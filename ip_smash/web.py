@@ -490,6 +490,7 @@ def _status_payload(
             "catchup_minutes": config.catchup_minutes,
             "series_start_offset": config.series_start_offset,
             "series_max_sessions": config.series_max_sessions,
+            "series_idle_seconds": config.series_idle_seconds,
             "series_transcode": config.series_transcode,
             "series_max_height": config.series_max_height,
             "talents_gender": config.talents_gender,
