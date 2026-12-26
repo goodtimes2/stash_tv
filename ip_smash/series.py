@@ -1,15 +1,14 @@
-"""Seekable HLS remuxes for Xtream series episodes.
+"""Seekable HLS jobs for Xtream series episodes.
 
 Live channels are real-time pipes, which players cannot seek. Series episodes
-instead get a one-off HLS remux: ffmpeg copies the episode (no re-encode)
-starting at the configured intro offset and writes the playlist as fast as
-the source can be read. The player then sees a normal seekable timeline with
-fast-forward/rewind, while the first SERIES_START_OFFSET seconds stay
-skipped.
+instead get a one-off HLS job: ffmpeg starts at the configured intro offset
+and writes a normal seekable playlist. Compatible sources are stream-copied;
+4K or odd codecs are transcoded down to SERIES_MAX_HEIGHT so devices that
+cannot decode the original format still play them.
 
-Remuxes are stream copies, so they are light on CPU but briefly use disk at
-roughly the size of the episode. A capped number run at once and finished
-ones are deleted after the player has been idle for a while.
+Copy jobs are light on CPU but briefly use disk at roughly the size of the
+episode. A capped number run at once and finished ones are deleted after the
+player has been idle for a while.
 """
 
 from __future__ import annotations
@@ -28,6 +27,7 @@ from pathlib import Path
 from urllib.parse import quote
 
 from .config import Config
+from .stash import Scene
 from .streams import HLS_ROOT
 
 log = logging.getLogger(__name__)
@@ -48,6 +48,7 @@ class EpisodeSession:
     id: str
     scene_id: str
     offset: int
+    transcode: bool
     directory: Path
     process: subprocess.Popen
     log_path: Path
@@ -72,6 +73,7 @@ class EpisodeSession:
             "id": self.id,
             "scene_id": self.scene_id,
             "offset": self.offset,
+            "transcode": self.transcode,
             "running": self.running,
             "idle": round(time.time() - self.last_access, 1),
             "log": str(self.log_path),
@@ -100,8 +102,10 @@ class SeriesManager:
 
     # ------------------------------------------------------------------ API
 
-    def get_episode(self, scene_id: str, offset: int) -> EpisodeSession:
-        key = f"{scene_id}:{offset}"
+    def get_episode(
+        self, scene: Scene, offset: int, transcode: bool
+    ) -> EpisodeSession:
+        key = f"{scene.id}:{offset}:{'t' if transcode else 'c'}"
         session = self._find(key)
         if session:
             return session
@@ -131,11 +135,11 @@ class SeriesManager:
                         if self._sessions.pop(victim_key, None) is not None:
                             victims.append(victim)
             for victim in victims:
-                log.info("series remux %s stopping for capacity", victim.id)
+                log.info("series job %s stopping for capacity", victim.id)
                 _kill(victim.process)
                 shutil.rmtree(victim.directory, ignore_errors=True)
 
-            session = self._start(scene_id, offset)
+            session = self._start(scene, offset, transcode)
             with self._lock:
                 self._sessions[key] = session
             return session
@@ -215,12 +219,18 @@ class SeriesManager:
         shutil.rmtree(session.directory, ignore_errors=True)
         return None
 
-    def _start(self, scene_id: str, offset: int) -> EpisodeSession:
+    def _start(
+        self, scene: Scene, offset: int, transcode: bool
+    ) -> EpisodeSession:
         session_id = secrets.token_hex(8)
         directory = self.root / session_id
         directory.mkdir(parents=True, exist_ok=True)
         log_path = directory / "ffmpeg.log"
-        command = _remux_command(self.config, scene_id, offset, directory)
+        command = (
+            _transcode_command(self.config, scene, offset, directory)
+            if transcode
+            else _copy_command(self.config, scene.id, offset, directory)
+        )
         with open(log_path, "wb") as log_file:
             process = subprocess.Popen(
                 command,
@@ -231,8 +241,9 @@ class SeriesManager:
             )
         session = EpisodeSession(
             id=session_id,
-            scene_id=scene_id,
+            scene_id=scene.id,
             offset=offset,
+            transcode=transcode,
             directory=directory,
             process=process,
             log_path=log_path,
@@ -253,8 +264,9 @@ class SeriesManager:
                         daemon=True,
                     ).start()
                     log.info(
-                        "series episode %s starting at %ss (%s)",
-                        scene_id,
+                        "series %s %s starting at %ss (%s)",
+                        "transcode" if transcode else "copy",
+                        scene.id,
                         offset,
                         session_id,
                     )
@@ -271,7 +283,7 @@ class SeriesManager:
         session.ended_at = time.time()
         if returncode != 0:
             log.warning(
-                "series remux %s exited %s: %s",
+                "series job %s exited %s: %s",
                 session.id,
                 returncode,
                 _tail(session.log_path, 4),
@@ -289,9 +301,10 @@ class SeriesManager:
         except OSError:
             pass
         log.info(
-            "series remux %s finished (%s, %ss in)",
-            session.id,
+            "series %s %s finished (%s, %ss in)",
+            "transcode" if session.transcode else "copy",
             session.scene_id,
+            session.id,
             session.offset,
         )
 
@@ -311,12 +324,36 @@ class SeriesManager:
                         self._sessions.pop(key, None)
                         expired.append(session)
             for session in expired:
-                log.info("series remux %s idle/ended; stopping", session.id)
+                log.info("series job %s idle/ended; stopping", session.id)
                 _kill(session.process)
                 shutil.rmtree(session.directory, ignore_errors=True)
 
 
-def _remux_command(
+def needs_transcode(config: Config, scene: Scene) -> bool:
+    """Whether a series episode must be re-encoded for device compatibility."""
+    if config.series_transcode == "never":
+        return False
+    if config.series_transcode == "always":
+        return True
+    if (scene.video_codec or "").lower() != "h264":
+        return True
+    if scene.height and scene.height > config.series_max_height:
+        return True
+    if scene.audio_codec and scene.audio_codec.lower() not in {"aac", "mp3"}:
+        return True
+    return False
+
+
+def _series_output_size(config: Config, scene: Scene) -> tuple[int, int]:
+    source = scene.height or config.series_max_height
+    height = max(360, min(int(source), config.series_max_height))
+    height -= height % 2
+    width = int(round(height * 16 / 9))
+    width -= width % 2
+    return width, height
+
+
+def _copy_command(
     config: Config, scene_id: str, offset: int, directory: Path
 ) -> list[str]:
     scene_url = (
@@ -370,6 +407,96 @@ def _remux_command(
         ]
     )
     return command
+
+
+def _transcode_command(
+    config: Config, scene: Scene, offset: int, directory: Path
+) -> list[str]:
+    scene_url = (
+        f"{config.stash_url.rstrip('/')}/scene/{quote(scene.id, safe='')}/stream"
+    )
+    width, height = _series_output_size(config, scene)
+    fps = 30
+    gop = fps * config.hls_time
+    command = [
+        "ffmpeg",
+        "-hide_banner",
+        "-loglevel",
+        "warning",
+        "-nostdin",
+        "-y",
+    ]
+    if config.stash_api_key:
+        command.extend(["-headers", f"ApiKey: {config.stash_api_key}\r\n"])
+    command.extend(
+        [
+            "-reconnect",
+            "1",
+            "-reconnect_streamed",
+            "1",
+            "-reconnect_delay_max",
+            "5",
+        ]
+    )
+    if offset > 0:
+        command.extend(["-ss", str(offset)])
+    command.extend(["-i", scene_url, "-map", "0:v:0", "-map", "0:a:0?"])
+    video_filter = (
+        f"scale={width}:{height}:force_original_aspect_ratio=decrease,"
+        f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps={fps}"
+    )
+    command.extend(
+        [
+            "-vf",
+            video_filter,
+            "-c:v",
+            "libx264",
+            "-preset",
+            config.video_preset,
+            "-crf",
+            str(config.video_crf),
+            "-maxrate",
+            config.video_bitrate,
+            "-bufsize",
+            _double_bitrate(config.video_bitrate),
+            "-pix_fmt",
+            "yuv420p",
+            "-g",
+            str(gop),
+            "-keyint_min",
+            str(gop),
+            "-sc_threshold",
+            "0",
+            "-c:a",
+            "aac",
+            "-b:a",
+            config.audio_bitrate,
+            "-ac",
+            "2",
+            "-f",
+            "hls",
+            "-hls_time",
+            str(config.hls_time),
+            "-hls_playlist_type",
+            "event",
+            "-hls_list_size",
+            "0",
+            "-hls_flags",
+            "independent_segments+temp_file",
+            "-hls_segment_filename",
+            str(directory / "seg_%05d.ts"),
+            str(directory / "index.m3u8"),
+        ]
+    )
+    return command
+
+
+def _double_bitrate(value: str) -> str:
+    match = re.fullmatch(r"(\d+)([kKmM]?)", value.strip())
+    if not match:
+        return value
+    number = int(match.group(1)) * 2
+    return f"{number}{match.group(2)}"
 
 
 def _playlist_ready(path: Path) -> bool:

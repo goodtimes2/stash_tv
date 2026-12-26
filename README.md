@@ -216,6 +216,43 @@ Every Stash tag becomes a series under **Categories → Tags**:
 Tags come from the loaded scene window, so the tag list reflects the same
 `MAX_SCENES`/`MAX_SCENES_PER_CHANNEL` limits as the rest of the app.
 
+### Movie tag categories
+
+Xtream Movies can be filtered by tag using categories (the standard IPTV
+filter mechanism):
+
+- **Movies → On demand** keeps the full list.
+- **Movies → Tags - <tag>** contains only the On-demand titles carrying that
+  tag. A movie can appear in several tag categories.
+- `VOD_TAG_CATEGORIES=0` hides the tag categories; `VOD_TAG_MIN_SCENES`
+  (default `2`) skips tags with fewer movies.
+- This uses the same `MAX_VOD_SCENES` window as On demand. It is an Xtream
+  feature; the M3U playlist still lists On demand only.
+
+### Series and On-demand compatibility
+
+Series episodes and On-demand items normally stream the original file, which
+means the player must support its codec and resolution. Many TVs handle 1080p
+H.264 but not 4K H.264, which shows up as a “can't play this title's format”
+error.
+
+`SERIES_TRANSCODE` controls what happens:
+
+- `auto` (default) — copy H.264/AAC episodes up to `SERIES_MAX_HEIGHT`
+  (default `1080`); transcode 4K sources and non-H.264/unsupported audio to
+  H.264/AAC at that height.
+- `always` — transcode every series/On-demand stream to the normalized
+  format.
+- `never` — always copy the original (fastest, but the device must support
+  the source).
+
+Transcoded jobs are still seekable HLS and start at `SERIES_START_OFFSET` for
+series episodes. They use CPU like a live channel and are capped by
+`SERIES_MAX_SESSIONS`. Live channels always transcode regardless of this
+setting.
+
+If a device still cannot play 1080p, set `SERIES_MAX_HEIGHT=720`.
+
 ## TrueNAS
 
 Runs on **TrueNAS SCALE 24.10+** (Docker/Compose), not on CORE or the older
@@ -309,13 +346,17 @@ playlist, guide and channel list. The plugin never proxies media, and Stash's
 | `STREAM_IDLE_SECONDS` | `60` | Stop a channel's ffmpeg processes after this long without a player request. |
 | `CATCHUP_MINUTES` | `60` | Xtream catch-up window; `0` disables catch-up. |
 | `SERIES_START_OFFSET` | `0` | Start every Xtream series episode this many seconds in; `90` skips the first 1:30. |
-| `SERIES_MAX_SESSIONS` | `2` | How many series episodes may remux at once. |
+| `SERIES_MAX_SESSIONS` | `2` | How many series episodes may remux/transcode at once. |
+| `SERIES_TRANSCODE` | `auto` | `auto`, `always`, or `never` series/On-demand compatibility transcode. |
+| `SERIES_MAX_HEIGHT` | `1080` | Maximum copied height; taller sources transcode down to this. |
 | `TALENTS_GENDER` | `both` | Talents series: `f`, `m`, `both` (split categories), or `off`. |
 | `TALENTS_MIN_SCENES` | `2` | Minimum scenes for a performer to get a Talents series. |
 | `TALENTS_SORT` | `name` | Talents list order: `name`, `scenes`, or `age` (youngest first). |
 | `TAGS_SERIES` | `1` | Add one Xtream series per Stash tag. `0` hides Tags. |
 | `TAGS_MIN_SCENES` | `2` | Minimum scenes for a tag to get a Tags series. |
 | `TAGS_SORT` | `scenes` | Tags list order: `scenes` (most-used first) or `name`. |
+| `VOD_TAG_CATEGORIES` | `1` | Add a Movies category per tag (`Tags - <tag>`) for tag filtering. |
+| `VOD_TAG_MIN_SCENES` | `2` | Minimum movies in the VOD window for a tag category. |
 | `ICON_DEBUG` | `0` | Log every channel/image request at INFO; use temporarily when logos are not loading. |
 
 The EPG is generated from the cached catalog, so a library refresh can shift

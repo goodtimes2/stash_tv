@@ -7,7 +7,7 @@ import secrets
 from dataclasses import dataclass
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-VERSION = "0.5.1"
+VERSION = "0.6.0"
 
 
 def _bool(name: str, default: bool) -> bool:
@@ -53,6 +53,8 @@ class Config:
     max_channel_name: int
     vod_scenes: bool
     max_vod_scenes: int
+    vod_tag_categories: bool
+    vod_tag_min_scenes: int
     epg_days: int
     epg_past_hours: int
     epg_max_programs_per_channel: int
@@ -62,6 +64,8 @@ class Config:
     catchup_minutes: int
     series_start_offset: int
     series_max_sessions: int
+    series_transcode: str
+    series_max_height: int
     talents_gender: str
     talents_min_scenes: int
     talents_sort: str
@@ -126,6 +130,10 @@ class Config:
         if tags_sort not in {"name", "scenes"}:
             tags_sort = "scenes"
 
+        series_transcode = os.getenv("SERIES_TRANSCODE", "auto").strip().lower()
+        if series_transcode not in {"auto", "always", "never"}:
+            series_transcode = "auto"
+
         return cls(
             version=VERSION,
             stash_url=stash_url,
@@ -147,6 +155,8 @@ class Config:
             max_channel_name=_int("MAX_CHANNEL_NAME", 80, 10, 250),
             vod_scenes=_bool("VOD_SCENES", True),
             max_vod_scenes=_int("MAX_VOD_SCENES", 250, 0, 5000),
+            vod_tag_categories=_bool("VOD_TAG_CATEGORIES", True),
+            vod_tag_min_scenes=_int("VOD_TAG_MIN_SCENES", 2, 1, 1000),
             epg_days=_int("EPG_DAYS", 7, 1, 30),
             epg_past_hours=_int("EPG_PAST_HOURS", 6, 0, 168),
             epg_max_programs_per_channel=_int(
@@ -158,6 +168,8 @@ class Config:
             catchup_minutes=_int("CATCHUP_MINUTES", 60, 0, 1440),
             series_start_offset=_int("SERIES_START_OFFSET", 0, 0, 3600),
             series_max_sessions=_int("SERIES_MAX_SESSIONS", 2, 1, 8),
+            series_transcode=series_transcode,
+            series_max_height=_int("SERIES_MAX_HEIGHT", 1080, 360, 2160),
             talents_gender=talents_gender,
             talents_min_scenes=_int("TALENTS_MIN_SCENES", 2, 1, 1000),
             talents_sort=talents_sort,

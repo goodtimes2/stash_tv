@@ -47,6 +47,7 @@ from .streams import StreamError
 bp = Blueprint("xtream", __name__)
 
 VOD_CATEGORY = "On demand"
+VOD_TAG_PREFIX = "Tags - "
 SERIES_CATEGORY = "Shows"
 STUDIO_SERIES_CATEGORY = "Studios"
 TALENT_SERIES_CATEGORY = "Talents"
@@ -555,31 +556,80 @@ def _live_streams(
     return result
 
 
+def _vod_tag_label(tag: str) -> str:
+    return f"{VOD_TAG_PREFIX}{tag}"
+
+
+def _vod_tag_counts(
+    config: Config, snapshot: CatalogSnapshot
+) -> list[tuple[str, int]]:
+    counts: dict[str, int] = {}
+    for scene in vod_scenes(config, snapshot):
+        for tag in set(scene.tags):
+            if tag:
+                counts[tag] = counts.get(tag, 0) + 1
+    return sorted(
+        (
+            (tag, count)
+            for tag, count in counts.items()
+            if count >= config.vod_tag_min_scenes
+        ),
+        key=lambda item: (-item[1], item[0].lower()),
+    )
+
+
+def _vod_tag_for_category(
+    config: Config, snapshot: CatalogSnapshot, category_id: str
+) -> str:
+    if not config.vod_tag_categories:
+        return ""
+    for tag, _count in _vod_tag_counts(config, snapshot):
+        if _category_id(_vod_tag_label(tag)) == category_id:
+            return tag
+    return ""
+
+
 def _vod_categories(config: Config, snapshot: CatalogSnapshot) -> list[dict[str, Any]]:
     if not config.vod_scenes or not vod_scenes(config, snapshot):
         return []
-    return [
+    categories = [
         {
             "category_id": _category_id(VOD_CATEGORY),
             "category_name": VOD_CATEGORY,
             "parent_id": 0,
         }
     ]
+    if config.vod_tag_categories:
+        for tag, _count in _vod_tag_counts(config, snapshot):
+            categories.append(
+                {
+                    "category_id": _category_id(_vod_tag_label(tag)),
+                    "category_name": _vod_tag_label(tag),
+                    "parent_id": 0,
+                }
+            )
+    return categories
 
 
 def _vod_streams(
     config: Config, snapshot: CatalogSnapshot, category_id: str = ""
 ) -> list[dict[str, Any]]:
-    if category_id and category_id != _category_id(VOD_CATEGORY):
+    if not config.vod_scenes:
         return []
+    category_id = category_id or _category_id(VOD_CATEGORY)
+    tag = ""
+    if category_id != _category_id(VOD_CATEGORY):
+        tag = _vod_tag_for_category(config, snapshot, category_id)
+        if not tag:
+            return []
     base = _base_url(config)
     result = []
-    for number, (stream_id, scene) in enumerate(
-        _vod_map(config, snapshot).items(), start=1
-    ):
+    for stream_id, scene in _vod_map(config, snapshot).items():
+        if tag and tag not in scene.tags:
+            continue
         result.append(
             {
-                "num": number,
+                "num": len(result) + 1,
                 "name": video_title(scene),
                 "stream_type": "movie",
                 "stream_id": stream_id,
@@ -588,7 +638,7 @@ def _vod_streams(
                 "rating_5based": 0,
                 "added": str(_epoch(scene.created_at or scene.date)),
                 "is_adult": "0",
-                "category_id": _category_id(VOD_CATEGORY),
+                "category_id": category_id,
                 "container_extension": scene.extension,
                 "custom_sid": "",
                 "direct_source": "",

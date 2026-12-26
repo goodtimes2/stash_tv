@@ -72,9 +72,13 @@ exactly `IP_SMASH`, use the SSH `docker compose` route instead.
   → Studios in TiviMate gives each studio's scenes with next/previous and
   working fast-forward/rewind: the episode is a copy remux into a temporary
   HLS playlist, not a transcode.
-- `SERIES_MAX_SESSIONS=2` caps concurrent episode remuxes. Each one briefly
-  uses disk at roughly the size of the episode, then is cleaned up after 30
-  minutes without playback.
+- `SERIES_MAX_SESSIONS=1` caps concurrent episode jobs. Copy jobs are cheap;
+  4K transcodes are not, so one at a time is safest on a small NAS.
+- `SERIES_TRANSCODE=auto` copies H.264/AAC episodes up to `SERIES_MAX_HEIGHT`
+  (default `1080`) and transcodes 4K/non-H.264 sources down to that height.
+  This also applies to On-demand entries and fixes “can't play this title's
+  format” errors on TVs that cannot decode 4K H.264. Set `SERIES_MAX_HEIGHT=720`
+  if the device still struggles.
 - `TALENTS_GENDER=f` adds a **Talents** series per female performer. Episodes
   are ordered youngest-first by the performer's age when each scene was
   released, using Stash birthdates. `m` is male-only, `both` adds
@@ -87,6 +91,10 @@ exactly `IP_SMASH`, use the SSH `docker compose` route instead.
   `TAGS_MIN_SCENES=2` skips one-scene tags; `TAGS_SORT=scenes` puts the
   most-used tags first (`name` is alphabetical). Set `TAGS_SERIES=0` to hide
   the category.
+- `VOD_TAG_CATEGORIES=1` adds a Movies category per tag (`Tags - <tag>`) so
+  the On-demand list can be filtered by tag in the player. A movie can appear
+  in several tag categories; `VOD_TAG_MIN_SCENES=2` skips tiny ones.
+  `VOD_TAG_CATEGORIES=0` hides them.
 - `MAX_STREAMS=1` is the safe default on a small NAS. Raise only if the CPU can
   handle more than one 720p transcode.
 - Catch-up and on-demand playback use the original Stash files, not a
@@ -141,13 +149,13 @@ Then change the compose `image:` to `ip-smash:latest` (or use the SSH
 
 ## Updating
 
-The GitHub Action publishes `latest`, version tags such as `0.5.1`, and
+The GitHub Action publishes `latest`, version tags such as `0.6.0`, and
 `sha-<commit>`. To update on TrueNAS:
 
 - Apps UI: open the app, change the image tag if desired, and redeploy.
 - SSH: `sudo docker compose pull && sudo docker compose up -d`.
 
-Pin a version tag (for example `ghcr.io/goodtimes2/stash_tv:0.5.1`) if you do
+Pin a version tag (for example `ghcr.io/goodtimes2/stash_tv:0.6.0`) if you do
 not want automatic `latest` updates.
 
 ## Quick troubleshooting

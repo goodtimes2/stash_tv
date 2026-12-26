@@ -34,7 +34,8 @@ from .guide import (
     playlist_url,
 )
 from .schedule import Schedule
-from .series import SeriesError, SeriesManager
+from .series import SeriesError, SeriesManager, needs_transcode
+from .stash import Scene
 from .streams import StreamError, StreamManager
 from .xtream import bp as xtream_bp
 
@@ -203,6 +204,20 @@ def create_app(config: Config | None = None) -> Flask:
     def vod_scene(token: str, scene_id: str, extension: str) -> Response:
         if not scene_id.isdigit() or not extension.isalnum():
             abort(404)
+        snapshot, _schedule = state.guide()
+        scene = _find_scene(snapshot, scene_id)
+        if scene and needs_transcode(config, scene):
+            return redirect(
+                url_for(
+                    "start_scene",
+                    token=token,
+                    scene_id=scene_id,
+                    extension=extension,
+                    offset=0,
+                    transcode=1,
+                ),
+                code=302,
+            )
         return _proxy_scene(state, scene_id)
 
     @app.route(
@@ -217,14 +232,29 @@ def create_app(config: Config | None = None) -> Flask:
         except (TypeError, ValueError):
             offset = config.series_start_offset
         offset = max(0, min(offset, 3600))
-        if offset <= 0:
+        snapshot, _schedule = state.guide()
+        scene = _find_scene(snapshot, scene_id)
+        mode = (request.args.get("transcode") or "auto").lower()
+        if mode == "1":
+            transcode = True
+        elif mode == "0":
+            transcode = False
+        else:
+            transcode = needs_transcode(config, scene) if scene else False
+        if offset <= 0 and not transcode:
+            return _proxy_scene(state, scene_id)
+        if scene is None:
+            log.warning(
+                "series scene %s is not in the catalog; using direct stream",
+                scene_id,
+            )
             return _proxy_scene(state, scene_id)
         try:
-            session = state.series.get_episode(scene_id, offset)
+            session = state.series.get_episode(scene, offset, transcode)
         except SeriesError as exc:
             # Fall back to the original file (seekable, but from the start)
             # rather than failing the episode outright.
-            log.warning("series remux failed for %s: %s", scene_id, exc)
+            log.warning("series job failed for %s: %s", scene_id, exc)
             return _proxy_scene(state, scene_id)
         return redirect(
             url_for(
@@ -295,7 +325,13 @@ def create_app(config: Config | None = None) -> Flask:
                 upstream.close()
 
         headers = {}
+        # requests already decompresses gzip. Forwarding the compressed
+        # Content-Length would make Waitress truncate the image (and log a
+        # content-length warning), so let the response stream normally.
+        encoded = bool(upstream.headers.get("Content-Encoding"))
         for name in ("Content-Type", "Content-Length", "ETag", "Last-Modified"):
+            if name == "Content-Length" and encoded:
+                continue
             value = upstream.headers.get(name)
             if value:
                 headers[name] = value
@@ -312,6 +348,13 @@ def create_app(config: Config | None = None) -> Flask:
         return Response("Not found\n", status=404, mimetype="text/plain")
 
     return app
+
+
+def _find_scene(snapshot: CatalogSnapshot, scene_id: str) -> Scene | None:
+    for scene in snapshot.scenes:
+        if scene.id == scene_id:
+            return scene
+    return None
 
 
 def _proxy_scene(state: AppState, scene_id: str) -> Response:
@@ -447,9 +490,13 @@ def _status_payload(
             "catchup_minutes": config.catchup_minutes,
             "series_start_offset": config.series_start_offset,
             "series_max_sessions": config.series_max_sessions,
+            "series_transcode": config.series_transcode,
+            "series_max_height": config.series_max_height,
             "talents_gender": config.talents_gender,
             "talents_min_scenes": config.talents_min_scenes,
             "talents_sort": config.talents_sort,
+            "vod_tag_categories": config.vod_tag_categories,
+            "vod_tag_min_scenes": config.vod_tag_min_scenes,
             "tags_series": config.tags_series,
             "tags_min_scenes": config.tags_min_scenes,
             "tags_sort": config.tags_sort,

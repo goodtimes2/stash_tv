@@ -35,8 +35,12 @@ services:
       CATCHUP_MINUTES: "60"
       # Start each studio series episode 90s in; 0 starts at the beginning.
       SERIES_START_OFFSET: "0"
-      # Episodes remux to seekable HLS; keep 1-2 on a small NAS.
-      SERIES_MAX_SESSIONS: "2"
+      # Episodes remux/transcode to seekable HLS. One at a time is safest on
+      # a small NAS; copy jobs are cheap, 4K transcodes are not.
+      SERIES_MAX_SESSIONS: "1"
+      # auto = copy compatible H.264/AAC, transcode 4K/other codecs.
+      SERIES_TRANSCODE: "auto"
+      SERIES_MAX_HEIGHT: "1080"
       # Talents series: f = female, m = male, both = all genders, off = hide.
       TALENTS_GENDER: "f"
       TALENTS_MIN_SCENES: "2"
@@ -47,6 +51,9 @@ services:
       TAGS_SERIES: "1"
       TAGS_MIN_SCENES: "2"
       TAGS_SORT: "scenes"
+      # Movies: one category per tag ("Tags - <tag>") for tag filtering.
+      VOD_TAG_CATEGORIES: "1"
+      VOD_TAG_MIN_SCENES: "2"
       XTREAM_USERNAME: "ip_smash"
       XTREAM_PASSWORD: "CHANGE_ME"
       # Set to 1 while diagnosing missing channel logos, then back to 0.
