@@ -20,6 +20,7 @@ import base64
 import gzip
 import hashlib
 import hmac
+import logging
 import time
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
@@ -46,6 +47,7 @@ from .stash import Performer, Scene
 from .streams import StreamError
 
 bp = Blueprint("xtream", __name__)
+log = logging.getLogger(__name__)
 
 VOD_CATEGORY = "On demand"
 VOD_TAG_PREFIX = "Tags - "
@@ -874,6 +876,12 @@ def _series_info(
                 "direct_source": "",
             }
         )
+    log.info(
+        "series info %s episodes=%d first_ext=%s",
+        series.name,
+        len(episodes),
+        episodes[0]["container_extension"] if episodes else "",
+    )
     return {
         "seasons": [
             {
@@ -1223,13 +1231,25 @@ def series_stream(
     _path_auth(config, username, password)
     if not episode_id.isdigit():
         abort(404)
+    ua = request.headers.get("User-Agent", "")[:80]
+    log.info("series request episode=%s ext=%s ua=%s", episode_id, ext, ua)
     snapshot, _schedule = _state().guide()
     scene = _episode_map(config, snapshot).get(int(episode_id))
     if not scene:
+        log.warning("series episode %s not found in episode map", episode_id)
         abort(404)
     offset = _episode_offset(config, scene)
+    transcode = needs_transcode(config, scene)
     extension = _episode_extension(config, scene, offset)
-    if offset > 0 or needs_transcode(config, scene):
+    log.info(
+        "series episode %s requested_ext=%s using_ext=%s offset=%s transcode=%s",
+        scene.id,
+        ext,
+        extension,
+        offset,
+        transcode,
+    )
+    if offset > 0 or transcode:
         return redirect(
             url_for(
                 "start_scene",

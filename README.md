@@ -275,6 +275,11 @@ the Xtream source after changing this so the client sees the new extensions.
 
 If a device still cannot play 1080p, set `SERIES_MAX_HEIGHT=720`.
 
+For playback diagnostics, set `LOG_LEVEL=DEBUG` and reproduce the problem.
+The log shows what extension the client requested, the extension the app
+chose, the `start`/transcode mode, every series playlist fetch, missing
+segments, and any HTTP 4xx/5xx with the endpoint and user agent.
+
 ## TrueNAS
 
 Runs on **TrueNAS SCALE 24.10+** (Docker/Compose), not on CORE or the older

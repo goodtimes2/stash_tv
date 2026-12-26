@@ -241,6 +241,15 @@ def create_app(config: Config | None = None) -> Flask:
             transcode = False
         else:
             transcode = needs_transcode(config, scene) if scene else False
+        log.info(
+            "start scene=%s requested_ext=%s offset=%s mode=%s transcode=%s ua=%s",
+            scene_id,
+            extension,
+            offset,
+            mode,
+            transcode,
+            request.headers.get("User-Agent", "")[:80],
+        )
         if offset <= 0 and not transcode:
             return _proxy_scene(state, scene_id)
         if scene is None:
@@ -269,20 +278,37 @@ def create_app(config: Config | None = None) -> Flask:
     @app.get("/iptv/<token>/series/<session_id>/<filename>")
     @_token_required(config)
     def series_file(token: str, session_id: str, filename: str) -> Response:
+        ua = request.headers.get("User-Agent", "")[:80]
         if filename.endswith(".m3u8"):
+            log.info("series playlist session=%s ua=%s", session_id, ua)
             session = state.series.get_session(session_id)
             if not session:
+                log.warning(
+                    "series playlist missing session=%s ua=%s", session_id, ua
+                )
                 abort(404)
             try:
                 body = state.series.playlist_for(session)
             except SeriesError:
+                log.warning(
+                    "series playlist not ready session=%s ua=%s",
+                    session_id,
+                    ua,
+                )
                 abort(404)
             response = Response(body, mimetype="application/vnd.apple.mpegurl")
             response.headers["Cache-Control"] = "no-store"
             return response
         path = state.series.segment_path(session_id, filename)
         if not path:
+            log.warning(
+                "series segment missing session=%s file=%s ua=%s",
+                session_id,
+                filename,
+                ua,
+            )
             abort(404)
+        log.debug("series segment session=%s file=%s", session_id, filename)
         response = send_file(path, mimetype="video/mp2t", conditional=True)
         response.headers["Cache-Control"] = "public, max-age=3600"
         return response
@@ -346,6 +372,18 @@ def create_app(config: Config | None = None) -> Flask:
         if request.path.startswith("/api/"):
             return jsonify({"ok": False, "error": "not found"}), 404
         return Response("Not found\n", status=404, mimetype="text/plain")
+
+    @app.after_request
+    def log_http_error(response: Response) -> Response:
+        if response.status_code >= 400:
+            log.warning(
+                "HTTP %s endpoint=%s status=%s ua=%s",
+                request.method,
+                request.endpoint or "unknown",
+                response.status_code,
+                request.headers.get("User-Agent", "")[:80],
+            )
+        return response
 
     return app
 

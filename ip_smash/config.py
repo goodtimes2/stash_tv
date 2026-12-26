@@ -7,7 +7,7 @@ import secrets
 from dataclasses import dataclass
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-VERSION = "0.6.4"
+VERSION = "0.6.5"
 
 
 def _bool(name: str, default: bool) -> bool:
