@@ -79,10 +79,14 @@ exactly `IP_SMASH`, use the SSH `docker compose` route instead.
   transcode from pinning every CPU core. Raise it if you pause playback for
   long periods and want to resume without restarting the job.
 - `SERIES_TRANSCODE=auto` copies H.264/AAC episodes up to `SERIES_MAX_HEIGHT`
-  (default `1080`) and transcodes 4K/non-H.264 sources down to that height.
-  This also applies to On-demand entries and fixes “can't play this title's
-  format” errors on TVs that cannot decode 4K H.264. Set `SERIES_MAX_HEIGHT=720`
-  if the device still struggles.
+  (default `1080`) and transcodes 4K/non-H.264 sources down to that height for
+  the series wrapper. Set `SERIES_MAX_HEIGHT=720` if the device still
+  struggles.
+- `VOD_TRANSCODE=never` (default) serves Movies as the original MP4 with
+  Range support, which is the most compatible path (and the 0.5 behavior).
+  `auto` transcodes 4K/unsupported movies; `always` transcodes all of them.
+- To make series episodes direct MP4s with no transcode, set
+  `SERIES_START_OFFSET=0` and `SERIES_TRANSCODE=never`.
 - `TALENTS_GENDER=f` adds a **Talents** series per female performer. Episodes
   are ordered youngest-first by the performer's age when each scene was
   released, using Stash birthdates. `m` is male-only, `both` adds
@@ -158,13 +162,13 @@ Then change the compose `image:` to `ip-smash:latest` (or use the SSH
 
 ## Updating
 
-The GitHub Action publishes `latest`, version tags such as `0.6.3`, and
+The GitHub Action publishes `latest`, version tags such as `0.6.4`, and
 `sha-<commit>`. To update on TrueNAS:
 
 - Apps UI: open the app, change the image tag if desired, and redeploy.
 - SSH: `sudo docker compose pull && sudo docker compose up -d`.
 
-Pin a version tag (for example `ghcr.io/goodtimes2/stash_tv:0.6.3`) if you do
+Pin a version tag (for example `ghcr.io/goodtimes2/stash_tv:0.6.4`) if you do
 not want automatic `latest` updates.
 
 ## Quick troubleshooting

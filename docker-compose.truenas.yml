@@ -44,6 +44,8 @@ services:
       # auto = copy compatible H.264/AAC, transcode 4K/other codecs.
       SERIES_TRANSCODE: "auto"
       SERIES_MAX_HEIGHT: "1080"
+      # Movies: never = original MP4 direct; auto = transcode 4K/other codecs.
+      VOD_TRANSCODE: "never"
       # Talents series: f = female, m = male, both = all genders, off = hide.
       TALENTS_GENDER: "f"
       TALENTS_MIN_SCENES: "2"

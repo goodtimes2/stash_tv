@@ -515,7 +515,11 @@ def _episode_extension(config: Config, scene: Scene, offset: int) -> str:
 
 
 def _vod_extension(config: Config, scene: Scene) -> str:
-    return "m3u8" if needs_transcode(config, scene) else scene.extension
+    return (
+        "m3u8"
+        if needs_transcode(config, scene, config.vod_transcode)
+        else scene.extension
+    )
 
 
 def _scene_id_key(value: str) -> tuple[int, str]:

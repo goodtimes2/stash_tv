@@ -335,11 +335,14 @@ class SeriesManager:
                 shutil.rmtree(session.directory, ignore_errors=True)
 
 
-def needs_transcode(config: Config, scene: Scene) -> bool:
-    """Whether a series episode must be re-encoded for device compatibility."""
-    if config.series_transcode == "never":
+def needs_transcode(
+    config: Config, scene: Scene, mode: str | None = None
+) -> bool:
+    """Whether a title must be re-encoded for device compatibility."""
+    mode = mode or config.series_transcode
+    if mode == "never":
         return False
-    if config.series_transcode == "always":
+    if mode == "always":
         return True
     if (scene.video_codec or "").lower() != "h264":
         return True

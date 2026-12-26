@@ -206,7 +206,7 @@ def create_app(config: Config | None = None) -> Flask:
             abort(404)
         snapshot, _schedule = state.guide()
         scene = _find_scene(snapshot, scene_id)
-        if scene and needs_transcode(config, scene):
+        if scene and needs_transcode(config, scene, config.vod_transcode):
             return redirect(
                 url_for(
                     "start_scene",
@@ -499,6 +499,7 @@ def _status_payload(
             "vod_tag_categories": config.vod_tag_categories,
             "vod_tag_min_scenes": config.vod_tag_min_scenes,
             "vod_sort": config.vod_sort,
+            "vod_transcode": config.vod_transcode,
             "tags_series": config.tags_series,
             "tags_min_scenes": config.tags_min_scenes,
             "tags_sort": config.tags_sort,

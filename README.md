@@ -240,25 +240,27 @@ birthdate/date sort last. `TAGS_EPISODE_SORT=age` uses the same rule.
 
 ### Series and On-demand compatibility
 
-Series episodes and On-demand items normally stream the original file, which
-means the player must support its codec and resolution. Many TVs handle 1080p
-H.264 but not 4K H.264, which shows up as a “can't play this title's format”
-error.
+Movies and series take different paths:
 
-`SERIES_TRANSCODE` controls what happens:
+- **Movies (On demand)** are normally served as the **original file** with
+  Range support. `VOD_TRANSCODE=never` (default) keeps that direct MP4 path,
+  which is the most compatible with phones and players.
+  `VOD_TRANSCODE=auto` transcodes 4K/unsupported movies, and `always`
+  transcodes every movie.
+- **Series episodes** are wrapped so they can start at `SERIES_START_OFFSET`
+  and support next/previous. `SERIES_TRANSCODE` controls that wrapper:
+  - `auto` (default) — copy H.264/AAC episodes up to `SERIES_MAX_HEIGHT`
+    (default `1080`); transcode 4K sources and non-H.264/unsupported audio to
+    H.264/AAC at that height.
+  - `always` — transcode every episode.
+  - `never` — copy the original (fastest, but the device must support it).
 
-- `auto` (default) — copy H.264/AAC episodes up to `SERIES_MAX_HEIGHT`
-  (default `1080`); transcode 4K sources and non-H.264/unsupported audio to
-  H.264/AAC at that height.
-- `always` — transcode every series/On-demand stream to the normalized
-  format.
-- `never` — always copy the original (fastest, but the device must support
-  the source).
+  If you do not need the 1:30 intro skip, `SERIES_START_OFFSET=0` plus
+  `SERIES_TRANSCODE=never` makes series episodes **direct MP4s** just like
+  Movies: no transcode, no HLS wrapper, and fast-forward works.
 
-Transcoded jobs are still seekable HLS and start at `SERIES_START_OFFSET` for
-series episodes. They use CPU like a live channel and are capped by
-`SERIES_MAX_SESSIONS`. Live channels always transcode regardless of this
-setting.
+Transcoded jobs are seekable HLS and use CPU like a live channel; they are
+capped by `SERIES_MAX_SESSIONS`. Live channels always transcode.
 
 Abandoned jobs are stopped: if no playlist or segment has been requested for
 `SERIES_IDLE_SECONDS` (default `180`), the running ffmpeg process is killed
@@ -268,9 +270,8 @@ kept for 30 minutes so a paused player can resume.
 
 Series episodes and On-demand titles that are served as HLS advertise
 `container_extension = m3u8`, so players choose their HLS path instead of
-expecting an MP4. Compatible direct MP4 titles keep their original extension.
-Refresh the Xtream source after this change so the client sees the new
-extensions.
+expecting an MP4. Direct MP4 titles keep their original extension. Refresh
+the Xtream source after changing this so the client sees the new extensions.
 
 If a device still cannot play 1080p, set `SERIES_MAX_HEIGHT=720`.
 
@@ -369,8 +370,9 @@ playlist, guide and channel list. The plugin never proxies media, and Stash's
 | `SERIES_START_OFFSET` | `0` | Start every Xtream series episode this many seconds in; `90` skips the first 1:30. |
 | `SERIES_MAX_SESSIONS` | `2` | How many series episodes may remux/transcode at once. |
 | `SERIES_IDLE_SECONDS` | `180` | Stop a running series/VOD job after this long without a playlist/segment request. |
-| `SERIES_TRANSCODE` | `auto` | `auto`, `always`, or `never` series/On-demand compatibility transcode. |
+| `SERIES_TRANSCODE` | `auto` | `auto`, `always`, or `never` series episode compatibility transcode. |
 | `SERIES_MAX_HEIGHT` | `1080` | Maximum copied height; taller sources transcode down to this. |
+| `VOD_TRANSCODE` | `never` | Movies: `never` (direct MP4), `auto` (transcode 4K/unsupported), or `always`. |
 | `TALENTS_GENDER` | `both` | Talents series: `f`, `m`, `both` (split categories), or `off`. |
 | `TALENTS_MIN_SCENES` | `2` | Minimum scenes for a performer to get a Talents series. |
 | `TALENTS_SORT` | `name` | Talents list order: `name`, `scenes`, or `age` (youngest first). |
