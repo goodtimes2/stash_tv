@@ -50,6 +50,7 @@ bp = Blueprint("xtream", __name__)
 log = logging.getLogger(__name__)
 
 VOD_CATEGORY = "On demand"
+WATCHED_CATEGORY = "Recently watched"
 VOD_TAG_PREFIX = "Tags - "
 SERIES_CATEGORY = "Shows"
 STUDIO_SERIES_CATEGORY = "Studios"
@@ -189,7 +190,17 @@ def _live_map(snapshot: CatalogSnapshot) -> dict[int, Channel]:
 
 def _vod_map(config: Config, snapshot: CatalogSnapshot) -> dict[int, Scene]:
     scenes = vod_scenes(config, snapshot)
-    if config.vod_sort == "age":
+    if config.vod_sort == "watched":
+        scenes = sorted(
+            scenes,
+            key=lambda scene: (
+                scene.last_played_at or "",
+                scene.created_at or scene.date or "",
+                _scene_id_key(scene.id),
+            ),
+            reverse=True,
+        )
+    elif config.vod_sort == "age":
         scenes = sorted(scenes, key=lambda scene: _scene_age_key(config, scene))
     used: set[int] = set()
     return {_unique_id("vod", scene.id, used): scene for scene in scenes}
@@ -725,6 +736,8 @@ def _vod_category_index(
     specs = _vod_category_specs(config, snapshot)
     return {
         "on_demand": _category_id(VOD_CATEGORY),
+        "watched": _category_id(WATCHED_CATEGORY),
+        "watch_tag": config.watch_tag,
         "specs": specs,
         "studio": {
             spec.value: spec.category_id
@@ -746,6 +759,9 @@ def _vod_category_index(
 
 def _vod_category_ids(scene: Scene, index: dict[str, Any]) -> list[str]:
     ids = [index["on_demand"]]
+    watch_tag = index["watch_tag"]
+    if watch_tag and watch_tag in scene.tags:
+        ids.append(index["watched"])
     studio = index["studio"].get(scene.studio_id)
     if studio:
         ids.append(studio)
@@ -761,7 +777,8 @@ def _vod_category_ids(scene: Scene, index: dict[str, Any]) -> list[str]:
 
 
 def _vod_categories(config: Config, snapshot: CatalogSnapshot) -> list[dict[str, Any]]:
-    if not config.vod_scenes or not vod_scenes(config, snapshot):
+    scenes = vod_scenes(config, snapshot)
+    if not config.vod_scenes or not scenes:
         return []
     categories = [
         {
@@ -770,6 +787,16 @@ def _vod_categories(config: Config, snapshot: CatalogSnapshot) -> list[dict[str,
             "parent_id": 0,
         }
     ]
+    if config.watch_tag and any(
+        config.watch_tag in scene.tags for scene in scenes
+    ):
+        categories.append(
+            {
+                "category_id": _category_id(WATCHED_CATEGORY),
+                "category_name": WATCHED_CATEGORY,
+                "parent_id": 0,
+            }
+        )
     for spec in _vod_category_specs(config, snapshot):
         categories.append(
             {
@@ -789,8 +816,9 @@ def _vod_streams(
     index = _vod_category_index(config, snapshot)
     on_demand = index["on_demand"]
     category_id = category_id or on_demand
+    watched = category_id == index["watched"]
     spec: VodCategorySpec | None = None
-    if category_id != on_demand:
+    if not watched and category_id != on_demand:
         spec = next(
             (
                 item
@@ -801,10 +829,21 @@ def _vod_streams(
         )
         if not spec:
             return []
-    base = _base_url(config)
-    result = []
-    for stream_id, scene in _vod_map(config, snapshot).items():
-        if spec:
+    items = list(_vod_map(config, snapshot).items())
+    if watched:
+        if not config.watch_tag:
+            return []
+        items = [
+            (stream_id, scene)
+            for stream_id, scene in items
+            if config.watch_tag in scene.tags
+        ]
+        items.sort(
+            key=lambda item: item[1].last_played_at or "", reverse=True
+        )
+    elif spec:
+        filtered = []
+        for stream_id, scene in items:
             if spec.kind == "studio" and scene.studio_id != spec.value:
                 continue
             if spec.kind == "talent" and not any(
@@ -814,6 +853,16 @@ def _vod_streams(
                 continue
             if spec.kind == "tag" and spec.value not in scene.tags:
                 continue
+            filtered.append((stream_id, scene))
+        items = filtered
+        if spec.kind == "tag" and spec.value == config.watch_tag:
+            items.sort(
+                key=lambda item: item[1].last_played_at or "",
+                reverse=True,
+            )
+    base = _base_url(config)
+    result = []
+    for stream_id, scene in items:
         result.append(
             {
                 "num": len(result) + 1,

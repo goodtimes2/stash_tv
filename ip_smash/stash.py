@@ -31,6 +31,8 @@ query IPSmashLocalScenes($page: Int!, $perPage: Int!) {
       details
       date
       created_at
+      last_played_at
+      play_count
       studio {
         id
         name
@@ -91,6 +93,8 @@ class Scene:
     details: str = ""
     date: str = ""
     created_at: str = ""
+    last_played_at: str = ""
+    play_count: int = 0
     studio_id: str = ""
     studio_name: str = ""
     studio_has_image: bool = False
@@ -268,6 +272,63 @@ class StashClient:
             allow_redirects=True,
         )
 
+    def find_tag_id(self, name: str) -> str | None:
+        data = self.gql(
+            """
+            query IPSmashFindTag($name: String!) {
+              findTags(
+                tag_filter: {name: {value: $name, modifier: EQUALS}}
+                filter: {per_page: 1}
+              ) {
+                tags { id }
+              }
+            }
+            """,
+            {"name": name},
+        )
+        tags = (data.get("findTags") or {}).get("tags") or []
+        return str(tags[0].get("id")) if tags else None
+
+    def create_tag(self, name: str) -> str:
+        data = self.gql(
+            """
+            mutation IPSmashCreateTag($name: String!) {
+              tagCreate(input: {name: $name}) { id }
+            }
+            """,
+            {"name": name},
+        )
+        tag = data.get("tagCreate") or {}
+        tag_id = str(tag.get("id") or "")
+        if not tag_id:
+            raise StashError("Stash tagCreate returned no id")
+        return tag_id
+
+    def add_scene_tag(self, scene_id: str, tag_id: str) -> None:
+        self.gql(
+            """
+            mutation IPSmashAddSceneTag($scene_id: ID!, $tag_id: ID!) {
+              bulkSceneUpdate(
+                input: {
+                  ids: [$scene_id]
+                  tag_ids: {ids: [$tag_id], mode: ADD}
+                }
+              ) { id }
+            }
+            """,
+            {"scene_id": scene_id, "tag_id": tag_id},
+        )
+
+    def record_play(self, scene_id: str, when: str) -> None:
+        self.gql(
+            """
+            mutation IPSmashRecordPlay($scene_id: ID!, $when: Timestamp!) {
+              sceneAddPlay(id: $scene_id, times: [$when]) { count }
+            }
+            """,
+            {"scene_id": scene_id, "when": when},
+        )
+
 
 def _parse_scene(raw: dict[str, Any]) -> Scene:
     files = raw.get("files") or []
@@ -316,6 +377,8 @@ def _parse_scene(raw: dict[str, Any]) -> Scene:
         details=_clean(raw.get("details")),
         date=str(raw.get("date") or ""),
         created_at=str(raw.get("created_at") or ""),
+        last_played_at=str(raw.get("last_played_at") or ""),
+        play_count=_as_int(raw.get("play_count")),
         studio_id=str(studio.get("id") or ""),
         studio_name=_clean(studio.get("name")),
         studio_has_image=bool(studio.get("image_path"))

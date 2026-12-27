@@ -48,6 +48,9 @@ services:
       SERIES_MAX_HEIGHT: "1080"
       # Movies: never = original MP4 direct; auto = transcode 4K/other codecs.
       VOD_TRANSCODE: "never"
+      # Tag scenes in Stash when playback starts; also records Stash play
+      # history. Empty or off disables watch tracking.
+      WATCH_TAG: "1_watched_tv"
       # Talents series: f = female, m = male, both = all genders, off = hide.
       TALENTS_GENDER: "f"
       TALENTS_MIN_SCENES: "2"

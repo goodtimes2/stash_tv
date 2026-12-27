@@ -235,8 +235,9 @@ categories (the standard IPTV filter mechanism):
 - `VOD_STUDIO_CATEGORIES`, `VOD_TALENT_CATEGORIES` and `VOD_TAG_CATEGORIES`
   toggle each family. The `*_MIN_SCENES` settings skip tiny categories;
   defaults are studio `1`, talent `2`, tag `2`.
-- `VOD_SORT` orders all Movies lists: `recent` (default, newest created) or
-  `age` (youngest performer at scene time first).
+- `VOD_SORT` orders all Movies lists: `recent` (default, newest created),
+  `age` (youngest performer at scene time first), or `watched` (most recently
+  played first).
 - This uses the same `MAX_VOD_SCENES` window as On demand. It is an Xtream
   feature; the M3U playlist still lists On demand only.
 
@@ -244,6 +245,29 @@ A scene can have several performers, so its age sort uses the **youngest
 performer matching `TALENTS_GENDER`** (female for `f`, male for `m`, anyone
 for `both`); if none match, any performer is used. Scenes with no usable
 birthdate/date sort last. `TAGS_EPISODE_SORT=age` uses the same rule.
+
+### Watch tracking
+
+When playback starts for a Movie, series episode, or catch-up item, IP_SMASH
+asynchronously:
+
+- creates the `WATCH_TAG` (`1_watched_tv` by default) in Stash if needed and
+  applies it to the scene;
+- records a play in Stash (`last_played_at` and play count), so Stash's own
+  history and filters see it too.
+
+The new **Movies → Recently watched** category lists watched titles from the
+VOD window in actual watch order. Set `VOD_SORT=watched` to order the main
+On demand list that way too.
+
+- `WATCH_TAG=` (empty) or `off` disables watch tracking entirely.
+- A repeated Range/probe for the same scene within two minutes is ignored.
+- Live channels are not tagged; this tracks Movies, series episodes and
+  catch-up.
+- Writes need Stash write access. Stash API keys are full-access; leave
+  `STASH_API_KEY` empty only when Stash authentication is off.
+- The Recently watched category uses the loaded VOD window
+  (`MAX_VOD_SCENES`); the Stash tag and play history persist for all scenes.
 
 ### Series and On-demand compatibility
 
@@ -399,7 +423,8 @@ playlist, guide and channel list. The plugin never proxies media, and Stash's
 | `VOD_TALENT_MIN_SCENES` | `2` | Minimum movies for a talent category. |
 | `VOD_TAG_CATEGORIES` | `1` | Add a Movies category per tag (`Tags - <tag>`) for tag filtering. |
 | `VOD_TAG_MIN_SCENES` | `2` | Minimum movies in the VOD window for a tag category. |
-| `VOD_SORT` | `recent` | Movies order: `recent` or `age` (youngest first). |
+| `VOD_SORT` | `recent` | Movies order: `recent`, `age` (youngest first), or `watched` (last played first). |
+| `WATCH_TAG` | `1_watched_tv` | Stash tag applied on playback start; empty/`off` disables watch tracking. |
 | `ICON_DEBUG` | `0` | Log every channel/image request at INFO; use temporarily when logos are not loading. |
 
 The EPG is generated from the cached catalog, so a library refresh can shift

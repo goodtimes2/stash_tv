@@ -106,11 +106,16 @@ exactly `IP_SMASH`, use the SSH `docker compose` route instead.
   category. `VOD_STUDIO_MIN_SCENES`, `VOD_TALENT_MIN_SCENES` and
   `VOD_TAG_MIN_SCENES` skip tiny categories. Talent categories use the same
   `TALENTS_GENDER=f|m|both|off` filter.
-- `VOD_SORT=age` orders Movies by the youngest performer's age at scene time
-  (within the `MAX_VOD_SCENES` window); `recent` is the default.
-  `TAGS_EPISODE_SORT=age` applies the same rule inside tag series. Scenes with
+- `VOD_SORT=age|recent|watched` orders Movies by the youngest performer's age,
+  newest created, or most recently played within the `MAX_VOD_SCENES` window.
+  `TAGS_EPISODE_SORT=age` applies the age rule inside tag series. Scenes with
   several performers prefer the youngest one matching `TALENTS_GENDER`, then
   fall back to any performer. Scenes without a birthdate/date sort last.
+- `WATCH_TAG=1_watched_tv` tags a scene in Stash and records a play when a
+  Movie, series episode or catch-up starts. **Recently watched** appears under
+  Movies in watch order. Set `WATCH_TAG=` or `off` to disable; writes require
+  Stash write access (a Stash API key is full-access). Live channels are not
+  tagged.
 - `MAX_STREAMS=1` is the safe default on a small NAS. Raise only if the CPU can
   handle more than one 720p transcode.
 - Catch-up and on-demand playback use the original Stash files, not a
@@ -165,13 +170,13 @@ Then change the compose `image:` to `ip-smash:latest` (or use the SSH
 
 ## Updating
 
-The GitHub Action publishes `latest`, version tags such as `0.7.2`, and
+The GitHub Action publishes `latest`, version tags such as `0.8.0`, and
 `sha-<commit>`. To update on TrueNAS:
 
 - Apps UI: open the app, change the image tag if desired, and redeploy.
 - SSH: `sudo docker compose pull && sudo docker compose up -d`.
 
-Pin a version tag (for example `ghcr.io/goodtimes2/stash_tv:0.7.2`) if you do
+Pin a version tag (for example `ghcr.io/goodtimes2/stash_tv:0.8.0`) if you do
 not want automatic `latest` updates.
 
 ## Quick troubleshooting

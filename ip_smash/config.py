@@ -7,7 +7,7 @@ import secrets
 from dataclasses import dataclass
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-VERSION = "0.7.2"
+VERSION = "0.8.0"
 
 
 def _bool(name: str, default: bool) -> bool:
@@ -61,6 +61,7 @@ class Config:
     vod_talent_min_scenes: int
     vod_sort: str
     vod_transcode: str
+    watch_tag: str
     epg_days: int
     epg_past_hours: int
     epg_max_programs_per_channel: int
@@ -144,8 +145,12 @@ class Config:
             tags_episode_sort = "recent"
 
         vod_sort = os.getenv("VOD_SORT", "recent").strip().lower()
-        if vod_sort not in {"recent", "age"}:
+        if vod_sort not in {"recent", "age", "watched"}:
             vod_sort = "recent"
+
+        watch_tag = os.getenv("WATCH_TAG", "1_watched_tv").strip()
+        if watch_tag.lower() in {"off", "none", "0"}:
+            watch_tag = ""
 
         vod_transcode = os.getenv("VOD_TRANSCODE", "never").strip().lower()
         if vod_transcode not in {"auto", "always", "never"}:
@@ -189,6 +194,7 @@ class Config:
             vod_talent_min_scenes=_int("VOD_TALENT_MIN_SCENES", 2, 1, 1000),
             vod_sort=vod_sort,
             vod_transcode=vod_transcode,
+            watch_tag=watch_tag,
             epg_days=_int("EPG_DAYS", 7, 1, 30),
             epg_past_hours=_int("EPG_PAST_HOURS", 6, 0, 168),
             epg_max_programs_per_channel=_int(

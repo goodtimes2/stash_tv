@@ -37,6 +37,7 @@ from .schedule import Schedule
 from .series import SeriesError, SeriesManager, needs_transcode
 from .stash import Scene
 from .streams import StreamError, StreamManager
+from .watch import WatchTracker
 from .xtream import bp as xtream_bp
 
 log = logging.getLogger(__name__)
@@ -56,6 +57,7 @@ class AppState:
         self._schedule = Schedule(config, self._snapshot)
         self.streams = StreamManager(config, self.catalog, self._schedule)
         self.series = SeriesManager(config)
+        self.watch = WatchTracker(config, self.catalog.client)
         self._epg_cache_key: tuple = ()
         self._epg_cache_body = b""
 
@@ -89,6 +91,7 @@ class AppState:
             return body
 
     def shutdown(self) -> None:
+        self.watch.shutdown()
         self.streams.shutdown()
         self.series.shutdown()
 
@@ -195,6 +198,10 @@ def create_app(config: Config | None = None) -> Flask:
     def raw_scene(token: str, scene_id: str) -> Response:
         if not scene_id.isdigit():
             abort(404)
+        snapshot, _schedule = state.guide()
+        scene = _find_scene(snapshot, scene_id)
+        if scene and request.method == "GET":
+            state.watch.mark(scene)
         return _proxy_scene(state, scene_id)
 
     @app.route(
@@ -206,6 +213,8 @@ def create_app(config: Config | None = None) -> Flask:
             abort(404)
         snapshot, _schedule = state.guide()
         scene = _find_scene(snapshot, scene_id)
+        if scene and request.method == "GET":
+            state.watch.mark(scene)
         if scene and needs_transcode(config, scene, config.vod_transcode):
             return redirect(
                 url_for(
@@ -234,6 +243,8 @@ def create_app(config: Config | None = None) -> Flask:
         offset = max(0, min(offset, 3600))
         snapshot, _schedule = state.guide()
         scene = _find_scene(snapshot, scene_id)
+        if scene and request.method == "GET":
+            state.watch.mark(scene)
         mode = (request.args.get("transcode") or "auto").lower()
         if mode == "1":
             transcode = True
@@ -543,6 +554,7 @@ def _status_payload(
             "vod_talent_min_scenes": config.vod_talent_min_scenes,
             "vod_sort": config.vod_sort,
             "vod_transcode": config.vod_transcode,
+            "watch_tag": config.watch_tag,
             "tags_series": config.tags_series,
             "tags_min_scenes": config.tags_min_scenes,
             "tags_sort": config.tags_sort,
